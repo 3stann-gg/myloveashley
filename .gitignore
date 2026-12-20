@@ -1,0 +1,16 @@
+# ── Personal / private — never commit ──────────────────────────────
+# Your real photos, captions and the personalized letter live here.
+photos-private/
+
+# Generated preview (contains optimized copies of your real photos)
+preview/
+
+# Test builds, screenshots and anything that could contain real photos
+test-output/
+screenshots/
+*.private.*
+
+# Tooling
+node_modules/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,22 @@
+{
+  "name": "myloveashley",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A tiny interactive Christmas diorama gift (local preview build).",
+  "type": "module",
+  "scripts": {
+    "preview": "node scripts/build.mjs && node scripts/serve.mjs --open",
+    "preview:phone": "node scripts/build.mjs && node scripts/serve.mjs --lan",
+    "build": "node scripts/build.mjs",
+    "serve": "node scripts/serve.mjs",
+    "deploy": "node scripts/deploy.mjs",
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/caveat": "^5.3.1",
+    "@fontsource/great-vibes": "^5.3.1",
+    "@fontsource/lora": "^5.3.1",
+    "playwright-core": "^1.66.1",
+    "sharp": "^0.35.6"
+  }
+}

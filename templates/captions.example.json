@@ -1,0 +1,14 @@
+{
+  "01.jpg": {
+    "caption": "Isang maikling caption dito.",
+    "note": "Ang maliit na sulat sa likod ng picture."
+  },
+  "02.jpg": {
+    "caption": "Caption para sa pangalawang picture.",
+    "note": "Note sa likod ng pangalawang picture."
+  },
+  "03.jpg": {
+    "caption": "Caption para sa pangatlo. ♡",
+    "note": "Note sa likod ng pangatlong picture."
+  }
+}
