@@ -10,6 +10,7 @@
 //   ornament thumbnail is gently cropped, with a face/salience-aware crop.
 
 import { promises as fs, existsSync } from "node:fs";
+import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import sharp from "sharp";
@@ -233,6 +234,41 @@ export async function optimizePhoto(input, outDir, id) {
   };
 }
 
+/**
+ * Gives this build a version (a hash of everything in it) so phones never mix old and new files:
+ * the page, styles, data and scripts are loaded as `…?v=<version>`, and version.json lets an
+ * old copy of the page notice that a newer one is live.
+ */
+async function stampVersion(outDir) {
+  const hash = crypto.createHash("sha256");
+  const walk = async (dir) => {
+    for (const e of (await fs.readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) await walk(p);
+      else hash.update(path.relative(outDir, p)).update(await fs.readFile(p));
+    }
+  };
+  await walk(outDir);
+  const v = hash.digest("hex").slice(0, 10);
+
+  const indexFile = path.join(outDir, "index.html");
+  const html = (await fs.readFile(indexFile, "utf8"))
+    .replace("%BUILD_VERSION%", v)
+    .replace('href="css/styles.css"', `href="css/styles.css?v=${v}"`)
+    .replace('src="data.js"', `src="data.js?v=${v}"`)
+    .replace('src="js/main.js"', `src="js/main.js?v=${v}"`);
+  await fs.writeFile(indexFile, html);
+  const jsDir = path.join(outDir, "js");
+  for (const f of await fs.readdir(jsDir)) {
+    if (!f.endsWith(".js")) continue;
+    const file = path.join(jsDir, f);
+    const src = await fs.readFile(file, "utf8");
+    await fs.writeFile(file, src.replace(/(from\s+["'])(\.\/[\w-]+\.js)(["'])/g, `$1$2?v=${v}$3`));
+  }
+  await fs.writeFile(path.join(outDir, "version.json"), JSON.stringify({ v }) + "\n");
+  return v;
+}
+
 export async function build(options = {}) {
   const opts = { ...DEFAULTS, quiet: false, ...options };
   const log = opts.quiet ? () => {} : (...a) => console.log(...a);
@@ -305,6 +341,7 @@ export async function build(options = {}) {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;");
   await fs.writeFile(indexFile, html.replace("%PAGE_TITLE%", title));
+  const version = await stampVersion(opts.out);
 
   log("");
   if (manifest.length === 0) {
@@ -321,7 +358,7 @@ export async function build(options = {}) {
   log(song ? "  ♫ May kanta: tutugtog habang nag-e-explore siya." : "  ♫ Walang song file — music box ang tutugtog.");
   if (usedTemplate) log("  Note: generic template ang ginamit na text (walang photos-private/content.js).");
   log(`  Preview folder: ${path.relative(ROOT, opts.out) || opts.out}`);
-  return { manifest, skipped, usedTemplate, song, out: opts.out };
+  return { manifest, skipped, usedTemplate, song, version, out: opts.out };
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

@@ -4,6 +4,7 @@ import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { promises as fs } from "node:fs";
+import sharp from "sharp";
 import { OUT, buildFixtures, launch, serve, openPage, state, idle, sceneIs, tap, visibleButtons } from "./helpers.mjs";
 
 const SHOTS = path.join(OUT, "screenshots");
@@ -43,6 +44,40 @@ async function openGiftToLetter(page) {
   await sceneIs(page, "letter");
 }
 
+/** Waits for the photo strip to come out of the booth and finish developing. */
+const stripDone = (page) =>
+  page.waitForFunction(
+    () => window.__xmas.state.booth === "shot" && window.__xmas.state.strip && !document.querySelector("#strip-print").classList.contains("developing"),
+    null,
+    { timeout: 40000 }
+  );
+
+/** The strip is on screen, a good size, and clear of the hint and the buttons. */
+async function checkStrip(page, label) {
+  const r = await page.evaluate(() => {
+    const box = (el) => el && el.getBoundingClientRect().toJSON();
+    const btns = ["#again-btn", "#save-btn", "#to-wish-btn"].map((s) => document.querySelector(s)).filter((b) => b && !b.hidden).map(box);
+    return { strip: box(document.querySelector("#booth-shot")), hint: box(document.querySelector("#pose-hint")), btns, vw: innerWidth, vh: innerHeight };
+  });
+  const s = r.strip;
+  assert.ok(s.top >= -1 && s.left >= -1 && s.bottom <= r.vh + 1 && s.right <= r.vw + 1, `${label}: strip fits the screen`);
+  assert.ok(s.height >= Math.min(260, r.vh * 0.45), `${label}: strip is big enough (${s.height.toFixed(0)}px tall)`);
+  const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
+  for (const b of r.btns) assert.ok(!hit(s, b), `${label}: strip covers a button`);
+  if (r.hint.width) assert.ok(!hit(s, r.hint), `${label}: strip covers the message`);
+}
+
+/** The blank frame holds the booth pictures, taking turns, never a black box. */
+async function checkFrame(page, root, msg) {
+  const f = await page.evaluate((root) => {
+    const imgs = [...document.querySelectorAll(`${root} .blank-window img`)];
+    return { n: imgs.length, decoded: imgs.every((i) => i.naturalWidth > 0), shown: imgs.reduce((a, i) => a + +getComputedStyle(i).opacity, 0) };
+  }, root);
+  assert.equal(f.n, 3, msg);
+  assert.ok(f.decoded, `${msg}: decoded`);
+  assert.ok(f.shown >= 0.9, `${msg}: a picture is showing (opacity ${f.shown.toFixed(2)})`);
+}
+
 /** Checks one scene: buttons ≥ 44px, text inside the viewport, no overlapping controls. */
 async function checkLayout(page, label) {
   const vw = await page.evaluate(() => innerWidth);
@@ -50,13 +85,41 @@ async function checkLayout(page, label) {
   for (const b of btns) {
     assert.ok(b.w >= 44 && b.h >= 44, `${label}: button ${b.id} is ${b.w.toFixed(0)}×${b.h.toFixed(0)}`);
   }
-  const controls = btns.filter((b) => !/ornament|globe-btn|tree-gift|parol-btn|wish-bears|envelope/.test(b.id));
+  // Tappable artwork (not controls) may sit over other things; Santa even flies across the sky.
+  const controls = btns.filter((b) => !/ornament|globe-btn|tree-gift|parol-btn|wish-bears|envelope|santa-btn|snowman-btn/.test(b.id));
   for (let i = 0; i < controls.length; i++)
     for (let j = i + 1; j < controls.length; j++) {
       const a = controls[i];
       const c = controls[j];
       const overlap = Math.min(a.right, c.right) - Math.max(a.left, c.left) > 2 && Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top) > 2;
       assert.ok(!overlap, `${label}: ${a.id} overlaps ${c.id}`);
+    }
+  // Words are never under a button.
+  const hints = await page.evaluate(() =>
+    [...document.querySelectorAll(".scene.active .hint")]
+      .filter((el) => el.textContent.trim() && el.getClientRects().length)
+      .map((el) => el.getBoundingClientRect().toJSON()),
+  );
+  for (const h of hints)
+    for (const c of controls) {
+      const hit = Math.min(h.right, c.right) - Math.max(h.left, c.left) > 2 && Math.min(h.bottom, c.bottom) - Math.max(h.top, c.top) > 2;
+      assert.ok(!hit, `${label}: ${c.id} covers the hint`);
+    }
+  // The live booth stays clear of the hint, the sign and the buttons.
+  const booth = await page.evaluate(() => {
+    const fit = document.querySelector(".scene.active .pose-fit");
+    if (!fit || getComputedStyle(fit).visibility === "hidden") return null;
+    const r = (el) => el.getBoundingClientRect().toJSON();
+    const others = [...document.querySelectorAll(".scene.active .hint, .scene.active .booth-sign, .scene.active .scene-foot .btn")]
+      .filter((el) => el.getClientRects().length && getComputedStyle(el).display !== "none")
+      .map((el) => ({ id: el.id || el.className, ...r(el) }));
+    return { fit: r(fit), others };
+  });
+  if (booth)
+    for (const o of booth.others) {
+      const f = booth.fit;
+      const hit = Math.min(f.right, o.right) - Math.max(f.left, o.left) > 2 && Math.min(f.bottom, o.bottom) - Math.max(f.top, o.top) > 2;
+      assert.ok(!hit, `${label}: the booth covers ${o.id}`);
     }
   const offscreen = await page.evaluate(() => {
     const bad = [];
@@ -165,29 +228,59 @@ describe("the whole story (390 × 844, normal motion)", () => {
     await page.waitForFunction(() => window.__xmas.state.booth === "live", null, { timeout: 15000 });
     assert.ok(await page.evaluate(() => document.querySelector("#booth-video").videoWidth > 0), "live camera preview");
     await page.screenshot({ path: path.join(SHOTS, "flow-6-booth.png") });
+    const boothBox = () => page.evaluate(() => document.querySelector(".pose-fit").getBoundingClientRect().toJSON());
+    const liveBox = await boothBox();
     await page.click("#shutter-btn");
-    await page.waitForSelector("#pose-bubble.show", { timeout: 15000 });
+    // Like a photo booth: three countdowns, three pictures.
+    await page.waitForFunction(() => document.querySelector("#booth-step").textContent === "2 / 3", null, { timeout: 15000 });
+    assert.equal(await page.locator("#booth-thumbs span.on").count(), 1, "first picture shows as a thumbnail");
+    const countBox = await boothBox();
+    assert.ok(Math.abs(countBox.top - liveBox.top) < 1 && Math.abs(countBox.width - liveBox.width) < 1, "the booth holds still while it counts");
+    await stripDone(page);
     s = await state(page);
     assert.equal(s.booth, "shot");
-    assert.ok(s.hasPhoto);
-    assert.match(await page.locator("#booth-shot").getAttribute("src"), /^data:image\/jpeg/);
-    assert.equal(await page.locator("#invite-ornament .blank-window img").count(), 1, "the new picture hangs in the frame on the tree");
-    assert.equal(await page.locator("#invite-print .blank-window img").count(), 1, "and in the frame print");
-    for (const sel of ["#invite-print .blank-window img", "#invite-ornament .blank-window img"]) {
-      const img = await page.evaluate((s) => {
-        const el = document.querySelector(s);
-        return { opacity: getComputedStyle(el).opacity, w: el.naturalWidth };
-      }, sel);
-      assert.equal(img.opacity, "1", `${sel} is visible, not a black frame`);
-      assert.ok(img.w > 0, `${sel} decoded`);
-    }
+    assert.equal(s.photos, 3, "three pictures");
+    assert.equal(await page.locator("#booth-thumbs span.on").count(), 3);
+    assert.match(await page.locator("#booth-shot").getAttribute("src"), /^blob:/);
+    const strip = await page.evaluate(() => {
+      const img = document.querySelector("#booth-shot");
+      const r = img.getBoundingClientRect();
+      return { w: img.naturalWidth, h: img.naturalHeight, top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+    });
+    assert.equal(strip.w, 1200, "strip is drawn at full size");
+    assert.ok(strip.h > 2.4 * strip.w, "a tall strip with three pictures");
+    await checkStrip(page, "story");
+    await checkFrame(page, "#invite-ornament", "the new pictures hang in the frame on the tree");
+    await checkFrame(page, "#invite-print", "and in the frame print");
     assert.equal(await page.evaluate(() => document.querySelector("#booth-video").srcObject), null, "camera is off after the shot");
     await page.screenshot({ path: path.join(SHOTS, "flow-6-print.png") });
+    // Five frame designs: each one redraws the strip; the choice is remembered.
+    const frames = await page.$$eval("#frame-picker .swatch", (bs) => bs.map((b) => b.dataset.frame));
+    assert.equal(frames.length, 5, "five frame designs");
+    for (const id of [...frames.slice(1), frames[0]]) {
+      const before = await page.locator("#booth-shot").getAttribute("src");
+      await page.click(`.swatch[data-frame="${id}"]`);
+      await page.waitForFunction((id) => window.__xmas.state.stripFrame === id, id, { timeout: 15000 });
+      assert.notEqual(await page.locator("#booth-shot").getAttribute("src"), before, `${id}: strip redrawn`);
+      assert.equal(await page.getAttribute(`.swatch[data-frame="${id}"]`, "aria-checked"), "true");
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: path.join(SHOTS, `flow-6-frame-${id}.png`) });
+    }
+    await page.click(`.swatch[data-frame="${frames[2]}"]`);
+    await page.waitForFunction((id) => window.__xmas.state.stripFrame === id, frames[2], { timeout: 15000 });
+    assert.equal(await page.evaluate(() => localStorage.getItem("xmas-frame")), frames[2], "frame choice remembered");
+    // Save: the framed strip itself, as one JPEG.
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#save-btn")]);
+    assert.equal(dl.suggestedFilename(), "christmas-natin-photobooth.jpg");
+    const saved = await sharp(await dl.path()).metadata();
+    assert.equal(saved.format, "jpeg");
+    assert.deepEqual([saved.width, saved.height], [strip.w, strip.h], "the saved picture is the whole framed strip");
     // Retake.
     await page.click("#again-btn");
     await page.waitForFunction(() => window.__xmas.state.booth === "live", null, { timeout: 15000 });
+    assert.equal(await page.locator("#strip-print.show").count(), 0, "strip put away for the retake");
     await page.click("#shutter-btn");
-    await page.waitForFunction(() => window.__xmas.state.booth === "shot" && document.querySelector("#pose-bubble.show"), null, { timeout: 15000 });
+    await stripDone(page);
     // The picture never leaves the device: only plain GETs to this site.
     const bad = requests.filter((r) => r.method !== "GET" || !(r.url.startsWith(origin) || r.url.startsWith("data:") || r.url.startsWith("blob:")));
     assert.deepEqual(bad, [], "no uploads or third-party requests");
@@ -203,13 +296,9 @@ describe("the whole story (390 × 844, normal motion)", () => {
     await page.waitForFunction(() => document.querySelector("#invite-print").classList.contains("flipped") && !window.__xmas.state.animating, null, { timeout: 8000 });
     await page.click("#invite-flip"); // turn it back to the picture side
     await page.waitForTimeout(1000);
-    const framed = await page.evaluate(() => {
-      const img = document.querySelector("#invite-print .blank-window img");
-      const r = img.getBoundingClientRect();
-      return { opacity: getComputedStyle(img).opacity, w: r.width, h: r.height };
-    });
-    assert.equal(framed.opacity, "1", "the photo shows in the opened frame, not a black box");
-    assert.ok(framed.w > 100 && framed.h > 60, "photo fills the opened frame");
+    await checkFrame(page, "#invite-print", "the pictures show in the opened frame, not a black box");
+    const framed = await page.evaluate(() => document.querySelector("#invite-print .blank-window img").getBoundingClientRect().toJSON());
+    assert.ok(framed.width > 100 && framed.height > 60, "pictures fill the opened frame");
     await page.screenshot({ path: path.join(SHOTS, "flow-6-frame-open.png") });
     await page.click("#invite-close");
     await page.waitForFunction(() => !window.__xmas.state.animating && document.querySelector("#invite-viewer").hidden, null, { timeout: 8000 });
@@ -301,7 +390,7 @@ async function checkHanging(page, label) {
       const q = p.matrixTransform(m);
       return tiers.some((t) => t.isPointInFill(q));
     };
-    return [...document.querySelectorAll(".ornament:not(.invite-ornament)")].map((o) => {
+    return [...document.querySelectorAll(".ornament:not([hidden])")].map((o) => {
       const r = o.getBoundingClientRect();
       const card = o.querySelector(".orn-card").getBoundingClientRect();
       const hx = r.left + r.width / 2;
@@ -314,13 +403,21 @@ async function checkHanging(page, label) {
           n++;
           if (inside(card.left + (card.width * i) / 6, card.top + (card.height * j) / 6)) hit++;
         }
-      return { slot: o.dataset.slot, hook, cover: hit / n };
+      return { slot: o.dataset.slot ?? "frame", hook, cover: hit / n, card: card.toJSON() };
     });
   });
   for (const o of res) {
     assert.ok(o.hook, `${label}: picture ${o.slot} is not tied to a branch`);
     assert.ok(o.cover >= 0.75, `${label}: picture ${o.slot} hangs off the tree (${Math.round(o.cover * 100)}% over it)`);
   }
+  // No card covers another (the picture frame included, once it hangs).
+  for (let i = 0; i < res.length; i++)
+    for (let j = i + 1; j < res.length; j++) {
+      const a = res[i].card;
+      const b = res[j].card;
+      const hit = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      assert.ok(!hit, `${label}: picture ${res[i].slot} covers picture ${res[j].slot}`);
+    }
 }
 
 describe("photo booth without a camera", () => {
@@ -347,16 +444,102 @@ describe("photo booth without a camera", () => {
     assert.equal((await page.locator("#shutter-btn").textContent()).trim(), TEMPLATE.pose.chooseFile);
     await checkLayout(page, "no camera");
     const photos = (await buildFixtures()).photos;
-    await page.setInputFiles("#booth-file", path.join(photos, "01.jpg"));
-    await page.waitForFunction(() => window.__xmas.state.booth === "shot" && document.querySelector("#pose-bubble.show"), null, { timeout: 15000 });
-    assert.equal(await page.locator("#invite-ornament .blank-window img").count(), 1);
+    await page.setInputFiles("#booth-file", ["01.jpg", "02.jpg", "10.jpg"].map((f) => path.join(photos, f)));
+    await stripDone(page);
+    assert.equal((await state(page)).photos, 3);
+    assert.equal(await page.locator("#invite-ornament .blank-window img").count(), 3);
     // Kept in this browser only: a reload still shows it in the frame.
     await page.reload();
     await page.waitForFunction(() => window.__xmas);
-    assert.equal(await page.locator("#invite-ornament .blank-window img").count(), 1, "picture is still there after reload");
+    assert.equal(await page.locator("#invite-ornament .blank-window img").count(), 3, "pictures are still there after reload");
     assert.deepEqual(errors, []);
     await context.close();
   });
+});
+
+/** From the start to the photo booth (reduced motion keeps it quick). */
+async function toBooth(page) {
+  await toTree(page);
+  await openGiftToLetter(page);
+  await page.locator("#what-btn").scrollIntoViewIfNeeded();
+  await page.click("#what-btn");
+  await sceneIs(page, "tree");
+  await page.waitForSelector("#invite-ornament:not([hidden])");
+  await idle(page);
+  await tap(page, "#invite-ornament");
+  await idle(page);
+  await page.click("#pose-btn");
+  await sceneIs(page, "pose");
+}
+
+/** Two cameras: a phone (front/back by facingMode) or a computer with a webcam and a digicam (by deviceId). */
+async function fakeTwoCameras(page, mode) {
+  await page.addInitScript((mode) => {
+    const md = navigator.mediaDevices;
+    const real = md.getUserMedia.bind(md);
+    const realEnum = md.enumerateDevices.bind(md);
+    md.enumerateDevices = async () => [
+      ...(await realEnum()).filter((d) => d.kind !== "videoinput"),
+      { kind: "videoinput", deviceId: "webcam", label: "", groupId: "a" },
+      { kind: "videoinput", deviceId: "digicam", label: "", groupId: "b" },
+    ];
+    md.getUserMedia = async (c) => {
+      const s = await real({ video: true });
+      const tr = s.getVideoTracks()[0];
+      const orig = tr.getSettings.bind(tr);
+      const v = (c && c.video) || {};
+      tr.getSettings = () =>
+        mode === "phone"
+          ? { ...orig(), facingMode: v.facingMode || "user" }
+          : { ...orig(), deviceId: (v.deviceId && v.deviceId.exact) || "webcam", facingMode: undefined };
+      return s;
+    };
+  }, mode);
+}
+
+describe("photo booth extras", () => {
+  test("upload photos (from a digicam) while the camera is on", async () => {
+    const { page, context, errors } = await openPage(browser, photosSrv.url, { reducedMotion: "reduce" });
+    await toBooth(page);
+    await page.waitForFunction(() => window.__xmas.state.booth === "live", null, { timeout: 15000 });
+    assert.equal((await page.locator("#upload-btn").textContent()).trim(), TEMPLATE.pose.upload);
+    assert.equal(await page.locator("#upload-btn").isVisible(), true);
+    assert.equal(await page.locator("#switch-cam-btn").isVisible(), false, "only one camera: no switch button");
+    const s = await state(page);
+    assert.equal(s.mirror, true, "the usual camera is mirrored like a selfie");
+    await checkLayout(page, "booth with upload");
+    const photos = (await buildFixtures()).photos;
+    await page.setInputFiles("#booth-file", ["04.webp", "10.jpg"].map((f) => path.join(photos, f)));
+    await stripDone(page);
+    assert.equal((await state(page)).photos, 2, "two pictures make a two-picture strip");
+    assert.equal(await page.evaluate(() => document.querySelector("#booth-video").srcObject), null, "camera turned off");
+    const size = await page.evaluate(() => [document.querySelector("#booth-shot").naturalWidth, document.querySelector("#booth-shot").naturalHeight]);
+    assert.ok(size[1] / size[0] > 1.5 && size[1] / size[0] < 2.4, "shorter strip for two pictures");
+    assert.equal(await page.locator("#upload-btn").isVisible(), false, "upload hides once the strip is out");
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  for (const mode of ["phone", "computer"]) {
+    test(`switch camera on a ${mode}`, async () => {
+      const { page, context, errors } = await openPage(browser, photosSrv.url, { reducedMotion: "reduce" });
+      await fakeTwoCameras(page, mode);
+      await page.reload();
+      await page.waitForFunction(() => window.__xmas && document.fonts.status === "loaded");
+      await toBooth(page);
+      await page.waitForFunction(() => window.__xmas.state.booth === "live", null, { timeout: 15000 });
+      assert.equal(await page.locator("#switch-cam-btn").isVisible(), true);
+      assert.equal((await state(page)).mirror, true, "front camera / webcam: mirrored");
+      await checkLayout(page, `${mode} booth with switch`);
+      await page.click("#switch-cam-btn");
+      await page.waitForFunction(() => window.__xmas.state.booth === "live" && window.__xmas.state.mirror === false, null, { timeout: 15000 });
+      assert.equal(await page.evaluate(() => document.querySelector("#booth-video").classList.contains("mirror")), false, "back camera / digicam: not mirrored");
+      await page.click("#switch-cam-btn");
+      await page.waitForFunction(() => window.__xmas.state.booth === "live" && window.__xmas.state.mirror === true, null, { timeout: 15000 });
+      assert.deepEqual(errors, []);
+      await context.close();
+    });
+  }
 });
 
 describe("layout at phone and desktop sizes", () => {
@@ -394,6 +577,9 @@ describe("layout at phone and desktop sizes", () => {
       await sceneIs(page, "tree");
       await page.waitForSelector("#invite-ornament:not([hidden])");
       await idle(page);
+      await page.waitForTimeout(1000); // the pictures glide over to make room
+      await checkHanging(page, `${tag} tree with the frame`);
+      await page.screenshot({ path: path.join(SHOTS, `layout-${tag}-tree-frame.png`) });
       await tap(page, "#invite-ornament");
       await idle(page);
       await checkLayout(page, `${tag} invite`);
@@ -403,8 +589,9 @@ describe("layout at phone and desktop sizes", () => {
       await checkLayout(page, `${tag} pose`);
       await page.screenshot({ path: path.join(SHOTS, `layout-${tag}-pose.png`) });
       await page.click("#shutter-btn");
-      await page.waitForSelector("#pose-bubble.show", { timeout: 15000 });
+      await stripDone(page);
       await checkLayout(page, `${tag} pose shot`);
+      await checkStrip(page, tag);
       await page.screenshot({ path: path.join(SHOTS, `layout-${tag}-pose-shot.png`) });
       await page.click("#to-wish-btn");
       await sceneIs(page, "wish");
@@ -440,6 +627,58 @@ describe("reduced motion", () => {
     await sceneIs(page, "wish");
     await page.waitForFunction(() => document.querySelectorAll(".wish-line.on").length === 3, null, { timeout: 8000 });
     assert.equal(await endless(), 0);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+});
+
+describe("slow phones", () => {
+  // How much of a canvas is painted; the canvases are drawn by a worker, so look at the screen's copy.
+  const painted = (page, selector) =>
+    page.evaluate((sel) => {
+      const src = document.querySelector(sel);
+      const c = document.createElement("canvas");
+      c.width = c.height = 120;
+      const g = c.getContext("2d");
+      g.drawImage(src, 0, 0, 120, 120);
+      return g.getImageData(0, 0, 120, 120).data.filter((v, i) => i % 4 === 3 && v > 8).length;
+    }, selector);
+
+  test("a small phone gets the light version, with its snow, and the whole way to the tree", async () => {
+    const { page, context, errors } = await openPage(browser, `${photosSrv.url}?lite=1`);
+    assert.equal((await state(page)).lite, true);
+    await page.waitForTimeout(1200);
+    assert.ok((await painted(page, "#snow")) > 20, "it snows");
+    assert.ok((await painted(page, ".globe-snow")) > 20, "it snows in the globe");
+    const box = await page.locator("#snow").boundingBox();
+    assert.equal(Math.round(box.width), await page.evaluate(() => innerWidth), "the snow covers the screen, no more");
+    await toTree(page);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  test("without a worker the page draws the snow itself", async () => {
+    const { page, context, errors } = await openPage(browser, photosSrv.url, { init: () => delete window.OffscreenCanvas });
+    await page.waitForTimeout(1200);
+    assert.ok((await painted(page, "#snow")) > 20);
+    assert.ok((await painted(page, ".globe-snow")) > 20);
+    await toTree(page);
+    assert.deepEqual(errors, []);
+    await context.close();
+  });
+
+  test("scenes that aren't showing hold still", async () => {
+    const { page, context, errors } = await openPage(browser, photosSrv.url);
+    await toTree(page);
+    const moving = await page.evaluate(
+      () =>
+        document.getAnimations().filter((a) => {
+          const el = a.effect.target;
+          const scene = el.closest(".scene");
+          return a.playState === "running" && scene && scene.id !== "scene-tree";
+        }).length
+    );
+    assert.equal(moving, 0);
     assert.deepEqual(errors, []);
     await context.close();
   });

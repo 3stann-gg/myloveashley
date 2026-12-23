@@ -7,6 +7,28 @@
     <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#0f1b33" />
     <title>%PAGE_TITLE%</title>
+    <script>
+      // A phone can keep an old copy of this page for a while after an update.
+      // Ask the server (never the cache) which version is live; if it's newer, load it once.
+      (function () {
+        var mine = "%BUILD_VERSION%";
+        if (!/^https?:$/.test(location.protocol) || !window.fetch) return;
+        fetch("version.json?t=" + Date.now(), { cache: "no-store" })
+          .then(function (r) {
+            return r.ok ? r.json() : null;
+          })
+          .then(function (live) {
+            if (!live || !live.v || live.v === mine) return;
+            try {
+              var key = "xmas-updated-" + live.v;
+              if (sessionStorage.getItem(key)) return; // already tried once: never loop
+              sessionStorage.setItem(key, "1");
+            } catch (e) {}
+            location.replace(location.pathname + "?v=" + live.v + location.hash);
+          })
+          .catch(function () {});
+      })();
+    </script>
     <link rel="preload" href="fonts/caveat-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="fonts/lora-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="css/styles.css" />
@@ -47,6 +69,15 @@
 
         <!-- ─── Scene 2: Our Christmas tree ─── -->
         <section id="scene-tree" class="scene" aria-labelledby="tree-title">
+          <!-- Santa flies past now and then, behind the tree. Tap him! -->
+          <div class="sky-toys" aria-hidden="true">
+            <div class="santa-track">
+              <div class="santa-bob">
+                <button type="button" class="toy santa-btn" id="santa-btn" tabindex="-1"></button>
+                <span class="bubble bubble-toy bubble-santa" id="santa-bubble"></span>
+              </div>
+            </div>
+          </div>
           <header class="scene-head">
             <h2 id="tree-title" class="script title tree-line" data-text="tree.line" tabindex="-1"></h2>
             <p class="hint script" id="tree-hint" data-text="tree.hint"></p>
@@ -59,6 +90,8 @@
               <div class="ornaments" id="ornaments"></div>
               <button type="button" class="ornament invite-ornament" id="invite-ornament" hidden></button>
               <button type="button" class="tree-gift" id="tree-gift"></button>
+              <button type="button" class="toy snowman-btn" id="snowman-btn" tabindex="-1" aria-hidden="true"></button>
+              <span class="bubble bubble-toy bubble-snowman" id="snowman-bubble" aria-hidden="true"></span>
             </div>
           </div>
           <footer class="scene-foot tree-foot">
@@ -76,6 +109,7 @@
           <button type="button" class="btn-back" id="gift-back"><span aria-hidden="true">‹</span> <span data-text="gift.backToTree"></span></button>
           <div class="stage gift-stage">
             <div class="fit gift-fit" data-aspect="1">
+              <div class="gift-rays" aria-hidden="true"></div>
               <div class="big-gift" aria-hidden="true"></div>
               <button type="button" class="envelope" id="envelope"></button>
             </div>
@@ -103,7 +137,8 @@
         <section id="scene-pose" class="scene" aria-label="Picture" data-booth="starting">
           <div class="pose-lights lights" aria-hidden="true"></div>
           <header class="scene-head pose-head">
-            <p class="hint script" data-text="pose.hint"></p>
+            <div class="booth-sign" aria-hidden="true"><span>Photo Booth</span></div>
+            <p class="hint script" id="pose-hint" role="status" aria-live="polite" data-text="pose.hint"></p>
           </header>
           <div class="stage pose-stage">
             <div class="fit pose-fit" data-aspect="1.333">
@@ -111,20 +146,23 @@
                 <video id="booth-video" class="booth-video" playsinline muted autoplay></video>
                 <div class="booth-msg" id="booth-msg" role="status" aria-live="polite"></div>
                 <div class="booth-count" id="booth-count" aria-hidden="true"></div>
+                <div class="booth-step" id="booth-step" aria-hidden="true"></div>
+                <div class="booth-thumbs" id="booth-thumbs" aria-hidden="true"><span></span><span></span><span></span></div>
+                <button type="button" class="btn-icon cam-switch" id="switch-cam-btn" hidden>
+                  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5h2.6l1.6-2.2h7.6l1.6 2.2H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9.5a1 1 0 0 1 1-1z"/><path d="M8.6 13.4a3.4 3.4 0 0 1 5.9-2.1"/><path d="M14.9 9.6v1.9H13"/><path d="M15.4 13.6a3.4 3.4 0 0 1-5.9 2.1"/><path d="M9.1 17.4v-1.9H11"/></svg>
+                </button>
               </div>
-              <p class="bubble bubble-pose" id="pose-bubble" role="status" aria-live="polite"></p>
-              <figure class="mini-print" id="mini-print" aria-hidden="true">
-                <div class="mini-img"><img id="booth-shot" alt="" draggable="false"></div>
-              </figure>
             </div>
+            <figure class="strip-print" id="strip-print" aria-hidden="true"><img id="booth-shot" alt="" draggable="false"></figure>
           </div>
-          <div class="camera-body" aria-hidden="true"><span class="cam-slot"></span><span class="cam-lens"></span></div>
           <footer class="scene-foot pose-foot">
+            <div class="frame-picker" id="frame-picker" role="radiogroup" hidden><p class="frame-name" id="frame-name" aria-hidden="true"></p></div>
+            <button type="button" class="btn btn-ghost" id="upload-btn" data-text="pose.upload"></button>
             <button type="button" class="btn btn-primary" id="shutter-btn"></button>
             <button type="button" class="btn btn-ghost" id="again-btn" data-text="pose.again"></button>
             <button type="button" class="btn btn-ghost" id="save-btn" data-text="pose.save"></button>
             <button type="button" class="btn btn-primary" id="to-wish-btn" data-text="pose.toWish"></button>
-            <input type="file" id="booth-file" accept="image/*" capture="user" hidden>
+            <input type="file" id="booth-file" accept="image/*" multiple hidden>
           </footer>
         </section>
 

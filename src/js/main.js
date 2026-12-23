@@ -1,6 +1,7 @@
 import * as Art from "./art.js";
 import { Music } from "./audio.js";
-import { Snow, GlobeSnow } from "./snow.js";
+import { createSnow } from "./snow-host.js";
+import { composeStrip, toBlob, FRAMES } from "./strip.js";
 
 // ─── Data & helpers ─────────────────────────────────────────────────────
 
@@ -15,6 +16,53 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CANCEL = Symbol("cancel");
 
 const app = $("#app");
+
+// ─── Slow phones ────────────────────────────────────────────────────────
+// "Lite" keeps the whole story but drops the costly extras: fewer flakes at a
+// lower resolution, no blur or drifting lights, fewer twinkles. It is on from the
+// start for phones that say they're small, and switches on by itself when the
+// frames turn out slow. (?lite=1 or ?lite=0 in the address forces it, to compare.)
+const forcedLite = new URLSearchParams(location.search).get("lite");
+const P = {
+  lite: forcedLite
+    ? forcedLite === "1"
+    : (navigator.deviceMemory || 8) <= 2 ||
+      ((navigator.deviceMemory || 8) <= 4 && (navigator.hardwareConcurrency || 8) <= 4) ||
+      !!navigator.connection?.saveData,
+  probing: false,
+};
+const root = document.documentElement;
+root.classList.toggle("lite", P.lite);
+function goLite() {
+  if (P.lite || forcedLite) return;
+  P.lite = true;
+  root.classList.add("lite");
+  snow.setLite(true);
+  globeSnow.setLite(true);
+}
+/** Times a second of frames once a scene has settled; slow ones switch the extras off. */
+function checkFrames() {
+  if (P.lite || P.probing || forcedLite || reduced()) return;
+  P.probing = true;
+  setTimeout(() => {
+    const times = [];
+    let last = 0;
+    const step = (now) => {
+      if (document.hidden || S.busy) return void (P.probing = false);
+      if (last) times.push(now - last);
+      last = now;
+      if (times.length < 45) return requestAnimationFrame(step);
+      P.probing = false;
+      times.sort((a, b) => a - b);
+      if (times[22] > 24 || times[38] > 45) goLite();
+    };
+    requestAnimationFrame(step);
+  }, 900);
+}
+// Focus rings are for people using keys; taps never need them.
+document.addEventListener("keydown", () => root.classList.add("keys"), true);
+document.addEventListener("pointerdown", () => root.classList.remove("keys"), true);
+
 const music = new Music();
 music.useSong(DATA.song); // her song, if one was added at build time
 const S = {
@@ -44,6 +92,7 @@ function seq(fn) {
   });
 }
 
+const turns = []; // the pictures taking turns in the frame: only while the tree is on screen
 const running = new Set();
 function anim(el, keyframes, opts) {
   if (!el) return { finished: Promise.resolve(), cancel() {} };
@@ -76,7 +125,7 @@ const done = (a) => a.finished.catch(() => {});
 document.body.insertAdjacentHTML("afterbegin", Art.sharedDefs());
 // Scenery: snowy fir boughs framing the globe and the night finale, a forest behind the tree.
 $(".sky-globe").innerHTML = Art.boughSVG("bough-tl") + Art.boughSVG("bough-tr");
-$(".sky-tree").innerHTML = Art.forestSVG();
+$(".sky-tree").innerHTML = Art.moonSVG() + Art.forestSVG();
 $(".sky-wish").innerHTML = Art.boughSVG("bough-tl") + Art.boughSVG("bough-tr");
 document.title = T.pageTitle || document.title;
 $$("[data-text]").forEach((el) => (el.textContent = text(el.dataset.text)));
@@ -108,12 +157,17 @@ const PER_GROUP = 3;
 const GROUPS = Math.max(1, Math.ceil(ITEMS.length / PER_GROUP));
 
 // Scene 1
-$(".lights", $("#scene-globe")).innerHTML = Art.lightsSVG(11);
+// Wide screens get a longer string of lights, not bigger bulbs.
+const across = Math.max(400, innerWidth);
+$(".lights", $("#scene-globe")).innerHTML = Art.lightsSVG(Math.round(across / 36), across);
 const globeBtn = $("#globe-btn");
-globeBtn.innerHTML = Art.globeSVG();
+globeBtn.innerHTML = Art.globeSVG() + '<canvas class="globe-snow" aria-hidden="true"></canvas>';
 globeBtn.setAttribute("aria-label", text("globe.globeLabel"));
 const globeBear = $(".globe-bear");
-const globeSnow = new GlobeSnow($("#globeSnow"), { back: $("#globeSnowBack"), reduced: reduced() });
+const { sky: snow, globe: globeSnow } = createSnow(
+  { sky: $("#snow"), globe: $(".globe-snow") },
+  { reduced: reduced(), lite: P.lite }
+);
 
 // Scene 2
 $(".tree-art").innerHTML = Art.treeSVG();
@@ -134,6 +188,110 @@ const treeGift = $("#tree-gift");
 treeGift.innerHTML = Art.giftSVG("small");
 treeGift.setAttribute("aria-label", text("tree.giftLabel"));
 const treeFit = $(".tree-fit");
+
+// Little friends: Santa flies past behind the tree, a snowman stands by it. Both react to a tap.
+const santaBtn = $("#santa-btn");
+const santaBubble = $("#santa-bubble");
+const snowmanBtn = $("#snowman-btn");
+const snowmanBubble = $("#snowman-bubble");
+santaBtn.innerHTML = Art.santaSVG();
+snowmanBtn.innerHTML = Art.snowmanSVG();
+const lines = (path, fallback) => {
+  const v = text(path);
+  return Array.isArray(v) && v.length ? v : fallback;
+};
+const talk = { santa: 0, snowman: 0 };
+function replayClass(el, cls) {
+  el.classList.remove(cls);
+  void el.getBoundingClientRect();
+  el.classList.add(cls);
+}
+/** A small burst of stars (or snow) from an element, on the effects layer. */
+function toyBurst(el, n, colors, { spread = 1, lift = 0 } = {}) {
+  const r = el.getBoundingClientRect();
+  const star = (c) =>
+    `<svg viewBox="-10 -10 20 20"><path d="M0 -9 L 2 -2 L 9 0 L 2 2 L 0 9 L -2 2 L -9 0 L -2 -2 Z" fill="${c}"/></svg>`;
+  const count = reduced() || P.lite ? Math.ceil(n / 2) : n;
+  for (let k = 0; k < count; k++) {
+    const p = document.createElement("div");
+    p.className = "toy-fx";
+    p.innerHTML = star(colors[k % colors.length]);
+    $("#fx").appendChild(p);
+    const x0 = r.left + r.width * (0.3 + Math.random() * 0.4);
+    const y0 = r.top + r.height * (0.2 + Math.random() * 0.4);
+    const ang = (k / count) * Math.PI * 2 + Math.random() * 0.5;
+    const d = (34 + Math.random() * 46) * spread;
+    const s = 0.5 + Math.random() * 0.8;
+    const a = anim(
+      p,
+      [
+        { transform: `translate(${x0}px, ${y0}px) scale(.2) rotate(0deg)`, opacity: 0 },
+        { transform: `translate(${x0 + Math.cos(ang) * d * 0.6}px, ${y0 + Math.sin(ang) * d * 0.6 - lift}px) scale(${s}) rotate(45deg)`, opacity: 1, offset: 0.3 },
+        { transform: `translate(${x0 + Math.cos(ang) * d}px, ${y0 + Math.sin(ang) * d + 26 - lift * 0.8}px) scale(${s * 0.6}) rotate(120deg)`, opacity: 0 },
+      ],
+      { duration: 900 + Math.random() * 500, delay: k * 20, easing: "cubic-bezier(.2,.7,.4,1)", fill: "backwards" }
+    );
+    done(a).then(() => p.remove());
+  }
+}
+/** Santa drops a tiny present that tumbles down and fades. */
+function dropPresent(el) {
+  const r = el.getBoundingClientRect();
+  const p = document.createElement("div");
+  p.className = "toy-fx";
+  p.style.width = p.style.height = `${Math.round(r.height * 0.42)}px`;
+  p.innerHTML = `<svg viewBox="-16 -28 32 32">${Art.tinyGift()}</svg>`;
+  $("#fx").appendChild(p);
+  const x0 = r.left + r.width * 0.28;
+  const y0 = r.top + r.height * 0.55;
+  const a = anim(
+    p,
+    [
+      { transform: `translate(${x0}px, ${y0}px) rotate(0deg) scale(.6)`, opacity: 0 },
+      { transform: `translate(${x0 + 6}px, ${y0 + 20}px) rotate(-20deg) scale(1)`, opacity: 1, offset: 0.15 },
+      { transform: `translate(${x0 - 10}px, ${y0 + 170}px) rotate(200deg) scale(.9)`, opacity: 0 },
+    ],
+    { duration: 1700, easing: "cubic-bezier(.4,0,.8,.6)" }
+  );
+  done(a).then(() => p.remove());
+}
+/** Keeps a bubble that travels with Santa on screen: nudged sideways, or under him if there's no room above. */
+function placeToyBubble(b) {
+  b.classList.remove("below");
+  b.style.removeProperty("--nudge");
+  const pad = 8;
+  let r = b.getBoundingClientRect();
+  if (r.top < pad) {
+    b.classList.add("below");
+    r = b.getBoundingClientRect();
+  }
+  const n = r.left < pad ? pad - r.left : r.right > innerWidth - pad ? innerWidth - pad - r.right : 0;
+  if (n) b.style.setProperty("--nudge", `${Math.round(n)}px`);
+}
+santaBtn.addEventListener("click", () => {
+  if (santaBtn.classList.contains("ho")) return;
+  const toys = $(".sky-toys");
+  replayClass(santaBtn, "ho");
+  toys.classList.add("front");
+  const say = lines("tree.santa", ["Ho ho ho! Merry Christmas! ♡"]);
+  showBubble(santaBubble, say[talk.santa++ % say.length], 2600);
+  placeToyBubble(santaBubble);
+  toyBurst(santaBtn, 12, ["#ffc86b", "#fff6d8", "#ffe6a8"]);
+  dropPresent(santaBtn);
+  clearTimeout(santaBtn._t);
+  santaBtn._t = setTimeout(() => {
+    santaBtn.classList.remove("ho");
+    toys.classList.remove("front");
+  }, 2700);
+});
+snowmanBtn.addEventListener("click", () => {
+  replayClass(snowmanBtn, "happy");
+  const say = lines("tree.snowman", ["Brrr! Merry Christmas! ♡"]);
+  showBubble(snowmanBubble, say[talk.snowman++ % say.length], 2600);
+  toyBurst(snowmanBtn, 9, ["#ffffff", "#e6f0ff", "#ffd9e0"]);
+  clearTimeout(snowmanBtn._t);
+  snowmanBtn._t = setTimeout(() => snowmanBtn.classList.remove("happy"), 1500);
+});
 const garland = $$(".garland path", treeFit);
 
 // Where each picture hangs (% of the tree box). Each string is tied to a real
@@ -142,6 +300,13 @@ const SLOTS = [
   { x: 42, y: 34, tilt: -2.5, sway: 4.4, delay: -1.1 },
   { x: 66, y: 53.5, tilt: 2.5, sway: 3.8, delay: -2.3 },
   { x: 34, y: 55, tilt: -1.5, sway: 4.9, delay: -0.4 },
+];
+// Once the picture frame hangs at the top too, the pictures move over (and get a
+// little smaller) so the four never cover each other on any screen (measured).
+const SLOTS_WITH_FRAME = [
+  { x: 38, y: 38 },
+  { x: 66, y: 44 },
+  { x: 30, y: 56 },
 ];
 const ornHTML = (inner) => `
   <span class="orn-drop">
@@ -162,7 +327,17 @@ const slots = SLOTS.map((p, k) => {
   return b;
 });
 const inviteOrn = $("#invite-ornament");
-inviteOrn.style.cssText = `--x:50%;--y:19%;--tilt:-1deg;--sway:5.2s`;
+inviteOrn.style.cssText = `--x:50%;--y:17%;--tilt:-1deg;--sway:5.2s`;
+
+/** Photo ornaments in their usual places, or moved over for the picture frame. */
+function placeSlots(withFrame) {
+  treeFit.classList.toggle("with-frame", withFrame);
+  slots.forEach((b, k) => {
+    const p = (withFrame ? SLOTS_WITH_FRAME : SLOTS)[k];
+    b.style.setProperty("--x", `${p.x}%`);
+    b.style.setProperty("--y", `${p.y}%`);
+  });
+}
 inviteOrn.innerHTML = ornHTML(
   `<span class="orn-window blank-window">${Art.cameraDoodleSVG()}</span><span class="orn-cap">${escapeHTML(text("invite.front"))}</span>`
 );
@@ -181,8 +356,7 @@ const letterEl = $("#letter");
 buildLetter();
 
 // Pose
-$(".pose-lights").innerHTML = Art.lightsSVG(9);
-const miniPrint = $("#mini-print");
+$(".pose-lights").innerHTML = Art.valanceSVG(across) + Art.lightsSVG(Math.round(across / 44), across);
 
 // Wish
 $(".heart-wrap").innerHTML = Art.heartConstellationSVG();
@@ -200,8 +374,21 @@ $("#invite-close").setAttribute("aria-label", text("viewer.close"));
 $("#pager-prev").setAttribute("aria-label", `${text("tree.morePictures")} – ${text("viewer.previous")}`);
 $("#pager-next").setAttribute("aria-label", `${text("tree.morePictures")} – ${text("viewer.next")}`);
 
-const snow = new Snow($("#snow"), { reduced: reduced() });
+function sizeSnow() {
+  const dpr = window.devicePixelRatio || 1;
+  snow.size(innerWidth, innerHeight, dpr);
+  globeSnow.size($(".globe-snow").clientWidth || 270, dpr);
+}
 snow.start();
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    snow.stop();
+    globeSnow.stop();
+  } else {
+    snow.start();
+    if (S.scene === "globe") globeSnow.start();
+  }
+});
 
 function escapeHTML(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -223,18 +410,47 @@ function fitAll() {
     if (el.classList.contains("land-fit")) w = Math.min(w, 620);
     el.style.width = `${w}px`;
     el.style.height = `${w / a}px`;
+    // Where the tree stands, so the snowy ground and the forest behind it line up on every screen.
+    if (el === treeFit) {
+      const base = parent.offsetTop + parseFloat(cs.paddingTop) + (ph + w / a) / 2;
+      app.style.setProperty("--ground", `${Math.round(innerHeight - base + (w / a) * 0.075)}px`);
+    }
   }
   const tw = treeFit.getBoundingClientRect().width || 300;
   treeFit.style.setProperty("--orn-w", `${Math.round(Math.max(66, Math.min(132, tw * 0.27)))}px`);
   if (V.index !== null) layoutPrint($("#print"), ITEMS[V.index]);
   if (V.invite) layoutPrint($("#invite-print"), { w: 4, h: 3 });
 }
-window.addEventListener("resize", () => requestAnimationFrame(fitAll));
+window.addEventListener("resize", () =>
+  requestAnimationFrame(() => {
+    fitAll();
+    sizeSnow();
+  })
+);
+// Buttons come and go (and wrap to a new row on small phones): refit when a stage changes size.
+if ("ResizeObserver" in window) {
+  let queued = false;
+  const ro = new ResizeObserver(() => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      fitAll();
+    });
+  });
+  for (const el of $$(".fit")) ro.observe(el.parentElement);
+}
 
 // ─── Scenes ─────────────────────────────────────────────────────────────
 
 const sceneEl = (name) => $(`#scene-${name}`);
 const SCENES = ["globe", "tree", "gift", "letter", "pose", "wish"];
+
+/** The backdrop (and its stars) for a scene; it cross-fades on its own. */
+function setSky(name) {
+  app.dataset.scene = name;
+  snow.scene(name);
+}
 
 function setScene(name) {
   for (const n of SCENES) {
@@ -246,8 +462,9 @@ function setScene(name) {
     if (on) el.removeAttribute("aria-hidden");
     else el.setAttribute("aria-hidden", "true");
   }
-  app.dataset.scene = name;
+  setSky(name);
   S.scene = name;
+  for (const a of turns) name === "tree" ? a.play() : a.pause();
   if (name === "globe") globeSnow.start();
   else globeSnow.stop();
   if (name !== "pose" && S.boothReady) stopCamera();
@@ -261,7 +478,7 @@ async function crossfade(from, to, { zoom = 1.04 } = {}) {
   const a = sceneEl(from);
   const b = sceneEl(to);
   b.classList.add("showing");
-  app.dataset.scene = to;
+  setSky(to);
   const x = anim(a, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: `scale(${zoom})` }], {
     duration: 650,
     easing: "ease",
@@ -304,6 +521,7 @@ async function go(to, opts = {}) {
 }
 
 function afterArrive(to, from, opts) {
+  checkFrames();
   if (to === "tree") {
     if (from === "globe" && reduced()) dropOrnaments();
     if (opts.invite && !S.inviteShown) revealInvite();
@@ -403,56 +621,70 @@ async function globeToTree() {
   hideBubble(globeBubble);
   prepareTree({ hidden: true });
   const tree = sceneEl("tree");
+  const tHead = $(".scene-head", tree);
+  const tFoot = $(".scene-foot", tree);
+  // Keep the tree scene out of sight until the hand-off, so the big tree never flashes in early.
+  // (An animation, not an inline style: the head and foot have an opacity transition that would show.)
+  const held = [treeFit, tHead, tFoot].map((el) => el.animate({ opacity: [0, 0] }, { duration: 60000 }));
   tree.classList.add("showing");
-  app.dataset.scene = "tree";
   const fit = $(".globe-fit");
   const tiny = $("#tinyTree");
   const gr = fit.getBoundingClientRect();
   const tr = tiny.getBoundingClientRect();
   fit.style.transformOrigin = `${tr.left + tr.width / 2 - gr.left}px ${tr.top + tr.height / 2 - gr.top}px`;
-  snow.rush(1500);
   $$(".glass-hl").forEach((p) => (p.style.opacity = "0"));
   const fadeOut = [{ opacity: 1 }, { opacity: 0 }];
-  anim($(".scene-head", globeScene), fadeOut, { duration: 300, fill: "forwards" });
-  anim($(".scene-foot", globeScene), fadeOut, { duration: 300, fill: "forwards" });
-  anim($(".lights", globeScene), fadeOut, { duration: 500, fill: "forwards" });
+  anim($(".scene-head", globeScene), fadeOut, { duration: 320, fill: "forwards" });
+  anim($(".scene-foot", globeScene), fadeOut, { duration: 320, fill: "forwards" });
+  anim($(".lights", globeScene), fadeOut, { duration: 600, fill: "forwards" });
+  // A small breath back, then the camera glides into the glass towards the little tree.
+  // (Slow phones zoom less: a globe drawn at 4x its size is a lot to paint.)
+  const near = P.lite ? [1.7, 2.2, 2.5] : [2.4, 3.7, 4.6];
   const zoom = anim(
     fit,
     [
       { transform: "scale(1)", opacity: 1 },
-      { transform: "scale(2.3)", opacity: 1, offset: 0.45 },
-      { transform: "scale(5.5)", opacity: 0 },
+      { transform: "scale(.96)", opacity: 1, offset: 0.14 },
+      { transform: `scale(${near[0]})`, opacity: 1, offset: 0.55 },
+      { transform: `scale(${near[1]})`, opacity: 0, offset: 0.85 },
+      { transform: `scale(${near[2]})`, opacity: 0 },
     ],
-    { duration: 1650, easing: "cubic-bezier(.55,0,.3,1)", fill: "forwards" }
+    { duration: 1800, easing: "cubic-bezier(.45,0,.25,1)", fill: "forwards" }
   );
-  await sleep(600);
-  // The tiny tree inside the glass grows into the big tree.
+  // The wooden stand, the table and the glass rim slip away first, so only the snowy world inside is left.
+  const away = { duration: 520, delay: 380, easing: "ease-in", fill: "forwards" };
+  $$(".globe-svg .table, .globe-svg .stand").forEach((el) => anim(el, fadeOut, away));
+  anim($(".globe-svg .glass"), fadeOut, { ...away, delay: 520 });
+  await sleep(380);
+  // We're inside the glass now: the room turns into the night sky.
+  setSky("tree");
+  snow.rush(1400);
+  await sleep(500);
+  // Hand-off: the big tree starts exactly where the little tree is now and grows into place,
+  // cross-fading with the glass as it fades away.
   const tr2 = tiny.getBoundingClientRect();
   const fr = treeFit.getBoundingClientRect();
   const s = Math.max(0.05, tr2.height / (fr.height * 0.86));
   const dx = tr2.left + tr2.width / 2 - (fr.left + fr.width / 2);
   const dy = tr2.top + tr2.height / 2 - (fr.top + fr.height * 0.5);
-  treeFit.style.opacity = "";
   const grow = anim(
     treeFit,
     [
       { transform: `translate(${dx}px,${dy}px) scale(${s})`, opacity: 0 },
-      { opacity: 1, offset: 0.22 },
+      { opacity: 1, offset: 0.3 },
       { transform: "none", opacity: 1 },
     ],
-    { duration: 1350, easing: "cubic-bezier(.3,0,.2,1)" }
+    { duration: 1300, easing: "cubic-bezier(.22,.8,.3,1)", fill: "backwards" }
   );
-  drawGarland(1500, 250);
-  anim($(".scene-head", tree), [{ opacity: 0, transform: "translateY(-8px)" }, { opacity: 1, transform: "none" }], {
-    duration: 700,
-    delay: 900,
-    fill: "backwards",
-  });
-  anim($(".scene-foot", tree), [{ opacity: 0 }, { opacity: 1 }], { duration: 700, delay: 1100, fill: "backwards" });
+  const rise = { duration: 650, easing: "cubic-bezier(.2,.8,.3,1)", fill: "backwards" };
+  const headIn = anim(tHead, [{ opacity: 0, transform: "translateY(-10px)" }, { opacity: 1, transform: "none" }], { ...rise, delay: 900 });
+  const footIn = anim(tFoot, [{ opacity: 0, transform: "translateY(10px)" }, { opacity: 1, transform: "none" }], { ...rise, delay: 1100 });
+  held.forEach((a) => a.cancel());
+  drawGarland(1400, 450);
   await done(grow);
   setScene("tree");
   dropOrnaments();
-  await done(zoom);
+  await Promise.all([done(zoom), done(headIn), done(footIn)]);
   cancelAnims(globeScene);
   fit.style.transformOrigin = "";
 }
@@ -554,17 +786,40 @@ async function changeGroup(delta) {
   S.paging = false;
 }
 
+/** The light of the parol runs down the tree, bulb by bulb. */
+function lightWave() {
+  if (reduced()) return;
+  const flare = document.createElement("div");
+  flare.className = "light-wave";
+  $(".tree-art").appendChild(flare);
+  const a = anim(flare, [{ transform: "translateY(-30%) scale(.3)", opacity: 0 }, { opacity: 1, offset: 0.25 }, { transform: "translateY(75%) scale(1.25)", opacity: 0 }], {
+    duration: 1500,
+    easing: "cubic-bezier(.35,.1,.5,1)",
+  });
+  done(a).then(() => flare.remove());
+  $$(".tg").forEach((g, i) => {
+    if (P.lite && i % 3) return;
+    anim(g, [{ transform: "scale(1)", opacity: 0.8 }, { transform: "scale(2.1)", opacity: 1, offset: 0.35 }, { transform: "scale(1)", opacity: 0.8 }], {
+      duration: 620,
+      delay: parseFloat(g.style.top) * 13,
+      easing: "ease-out",
+    });
+  });
+}
+
 function onParolTap() {
   S.parolWished = true;
   parolBtn.classList.remove("shine");
   void parolBtn.offsetWidth;
   parolBtn.classList.add("shine");
   music.bell();
+  lightWave();
   showBubble($("#parol-bubble"), text("tree.parolWish"), 3600);
 }
 
 async function revealInvite() {
   S.inviteShown = true;
+  placeSlots(true);
   inviteOrn.hidden = false;
   slots.forEach((b) => b.classList.add("dim"));
   const d = $(".orn-drop", inviteOrn);
@@ -668,6 +923,7 @@ async function openViewer(i) {
   setPrintContent(i);
   layoutPrint(print, ITEMS[i]);
   slot.classList.add("lifted");
+  toyBurst(slot, 8, ["#ffc86b", "#fff6d8", "#ffb3bf"], { spread: 1.3 });
   treeFit.classList.add("soft");
   sceneEl("tree").classList.add("viewing");
   sceneEl("tree").inert = true;
@@ -868,6 +1124,7 @@ function prepareGift() {
   envelope.style.opacity = "";
   $("#env-hint").classList.remove("show");
   if (S.giftOpened) bigGift.classList.add("untie", "lid-off", "glow");
+  $(".gift-rays").classList.toggle("on", S.giftOpened);
 }
 
 async function treeToGift() {
@@ -878,7 +1135,7 @@ async function treeToGift() {
   const fr = treeFit.getBoundingClientRect();
   treeFit.style.transformOrigin = `${gr.left + gr.width / 2 - fr.left}px ${gr.top + gr.height / 2 - fr.top}px`;
   gift.classList.add("showing");
-  app.dataset.scene = "gift";
+  setSky("gift");
   const big = bigGift.getBoundingClientRect();
   const fadeOut = [{ opacity: 1 }, { opacity: 0 }];
   anim($(".scene-head", tree), fadeOut, { duration: 350, fill: "forwards" });
@@ -905,8 +1162,11 @@ function untieGift() {
     bigGift.classList.add("untie");
     await w(700);
     bigGift.classList.add("lid-off");
-    await w(450);
+    await w(260);
+    toyBurst(bigGift, 26, ["#ffc86b", "#fff6d8", "#ff9aa8", "#ffe6a8"], { spread: 2.3, lift: 70 });
+    await w(190);
     bigGift.classList.add("glow");
+    $(".gift-rays").classList.add("on");
     await w(350);
     S.giftOpened = true;
     treeGift.classList.add("opened");
@@ -949,7 +1209,7 @@ async function openEnvelope() {
     const letter = sceneEl("letter");
     letter.scrollTop = 0;
     letter.classList.add("showing");
-    app.dataset.scene = "letter";
+    setSky("letter");
     const paper = $("#paper");
     const er = envelope.getBoundingClientRect();
     const pr = paper.getBoundingClientRect();
@@ -1056,35 +1316,79 @@ function revealAll() {
   S.letterDone = true;
 }
 
-// ─── Photo booth: a real picture of the two of you ──────────────────────
+// ─── Photo booth: three pictures of the two of you, as a strip ──────────
 //
-// Uses the device camera (front camera on phones). The picture never leaves
-// the device: it is drawn into a canvas, shown in the print and in the blank
-// frame on the tree, and kept only in this browser (localStorage) so it is
-// still there next time. "Save photo" downloads a copy. If the camera can't
-// be opened (no permission, no camera, or not HTTPS), the phone's own camera
-// or photo picker is offered instead.
+// Uses the device camera (front camera on phones). Three countdowns, three
+// pictures, then a framed photo strip comes out. The pictures never leave the
+// device: they are drawn into canvases, shown in the frame on the tree, and
+// kept only in this browser (localStorage). "Save photo" saves the framed
+// strip, in the frame design she picks. "Upload photos" makes a strip from
+// pictures already on the device (from a digicam, say): they are only read
+// here, never sent anywhere. The camera can be switched (front/back on a
+// phone, the next camera on a computer). If no camera can be opened (no
+// permission, no camera, or not HTTPS), the photo picker is offered instead.
 
-const PHOTO_KEY = "xmas-our-photo";
+const PHOTOS_KEY = "xmas-our-photos";
+const OLD_PHOTO_KEY = "xmas-our-photo"; // a single picture, from an earlier version
+const SHOTS = 3;
 const booth = sceneEl("pose");
 const boothVideo = $("#booth-video");
 const boothMsg = $("#booth-msg");
 const boothCount = $("#booth-count");
+const boothStep = $("#booth-step");
+const boothThumbs = $$("#booth-thumbs span");
 const boothShot = $("#booth-shot");
+const stripPrint = $("#strip-print");
+const poseHint = $("#pose-hint");
 const shutterBtn = $("#shutter-btn");
 const boothFile = $("#booth-file");
-const B = { stream: null, photo: null, starting: 0 };
+const uploadBtn = $("#upload-btn");
+const switchBtn = $("#switch-cam-btn");
+const framePicker = $("#frame-picker");
+const FRAME_KEY = "xmas-frame";
+const B = {
+  stream: null,
+  starting: 0,
+  photos: [], // what hangs in the frame on the tree
+  shots: [], // what is in the strip right now
+  stripText: null,
+  strip: null,
+  stripUrl: null,
+  stripFrame: null,
+  render: 0,
+  frame: "velvet",
+  facing: "user", // phones: front or back camera
+  deviceId: null, // computers: a chosen camera (e.g. a digicam used as a webcam)
+  defaultDevice: null,
+  cams: 0,
+  mirror: true,
+};
+try {
+  const f = localStorage.getItem(FRAME_KEY);
+  if (FRAMES.some((x) => x.id === f)) B.frame = f;
+} catch {
+  /* default frame */
+}
 
 function setBooth(state) {
+  // While it counts, the buttons step away but keep their room, so the booth holds still.
+  const foot = $(".pose-foot");
+  foot.style.minHeight = state === "counting" ? `${foot.offsetHeight}px` : "";
   booth.dataset.booth = state;
   S.booth = state;
   const nocam = state === "nocam";
   shutterBtn.textContent = text(nocam ? "pose.chooseFile" : "pose.take");
   shutterBtn.hidden = !(state === "live" || nocam);
+  uploadBtn.hidden = !(state === "live" || state === "starting");
+  switchBtn.hidden = !(state === "live" && B.cams > 1);
+  framePicker.hidden = state !== "shot";
   $("#again-btn").hidden = state !== "shot";
   $("#save-btn").hidden = state !== "shot";
   $("#to-wish-btn").hidden = state === "counting";
   boothMsg.textContent = state === "starting" ? text("pose.starting") : nocam ? text("pose.noCamera") : "";
+  poseHint.textContent = text(state === "shot" ? "pose.smile" : "pose.hint");
+  if (state !== "counting") boothStep.textContent = "";
+  fitAll(); // the buttons changed: give the booth the room that is left
 }
 
 function stopCamera() {
@@ -1100,13 +1404,30 @@ async function startCamera() {
   setBooth("starting");
   if (!navigator.mediaDevices?.getUserMedia) return setBooth("nocam");
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 960 } },
-      audio: false,
-    });
+    const size = { width: { ideal: 1280 }, height: { ideal: 960 } };
+    const video = B.deviceId ? { ...size, deviceId: { exact: B.deviceId } } : { ...size, facingMode: B.facing };
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+    } catch (e) {
+      if (!B.deviceId || (e && e.name === "NotAllowedError")) throw e;
+      B.deviceId = null; // that camera went away: back to the usual one
+      stream = await navigator.mediaDevices.getUserMedia({ video: { ...size, facingMode: B.facing }, audio: false });
+    }
     if (my !== B.starting || S.scene !== "pose") {
       for (const t of stream.getTracks()) t.stop();
       return;
+    }
+    const st = stream.getVideoTracks()[0]?.getSettings?.() || {};
+    if (!B.defaultDevice) B.defaultDevice = st.deviceId || "default";
+    // Mirror only a camera facing her, like a mirror; a back camera or a
+    // digicam shows the world the right way round.
+    B.mirror = st.facingMode ? st.facingMode === "user" : (st.deviceId || "default") === B.defaultDevice;
+    boothVideo.classList.toggle("mirror", B.mirror);
+    try {
+      B.cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput").length;
+    } catch {
+      B.cams = 1;
     }
     B.stream = stream;
     boothVideo.srcObject = stream;
@@ -1125,7 +1446,7 @@ async function startCamera() {
 
 /** Draws a 4:3, centre-cropped (and, for the live camera, mirrored) JPEG. */
 function toPhoto(source, sw, sh, mirror) {
-  const W = Math.min(1280, sw);
+  const W = Math.min(1000, sw);
   const H = Math.round((W * 3) / 4);
   const c = document.createElement("canvas");
   c.width = W;
@@ -1138,18 +1459,30 @@ function toPhoto(source, sw, sh, mirror) {
     g.translate(W, 0);
     g.scale(-1, 1);
   }
-  g.drawImage(source, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  // Taller than 4:3 (a portrait picture): keep more of the top, where faces usually are.
+  const dy = dh > H ? (H - dh) * 0.3 : (H - dh) / 2;
+  g.drawImage(source, (W - dw) / 2, dy, dw, dh);
   return c.toDataURL("image/jpeg", 0.86);
+}
+
+function clearThumbs() {
+  for (const s of boothThumbs) {
+    s.style.backgroundImage = "";
+    s.classList.remove("on");
+  }
+}
+
+function hideStrip() {
+  cancelAnims(stripPrint);
+  stripPrint.classList.remove("show", "developing");
 }
 
 function resetBooth() {
   stopCamera();
   boothCount.textContent = "";
   boothCount.classList.remove("on");
-  miniPrint.style.visibility = "";
-  miniPrint.classList.remove("developing");
-  cancelAnims(miniPrint);
-  hideBubble($("#pose-bubble"));
+  clearThumbs();
+  hideStrip();
   S.posing = false;
   setBooth("starting");
 }
@@ -1159,93 +1492,204 @@ function startBooth() {
   startCamera();
 }
 
-function takePhoto() {
+function flash() {
+  anim($("#flash"), [{ opacity: 0 }, { opacity: 0.92, offset: 0.15 }, { opacity: 0 }], { duration: reduced() ? 1 : 420 });
+  music.shutter();
+}
+
+/** Three countdowns, three pictures, like a real photo booth. */
+function takePhotos() {
   if (S.posing || S.booth !== "live") return;
   S.posing = true;
   setBooth("counting");
+  clearThumbs();
   seq(async (w) => {
     try {
-      for (const n of [3, 2, 1]) {
-        boothCount.textContent = String(n);
+      const shots = [];
+      for (let i = 0; i < SHOTS; i++) {
+        boothStep.textContent = `${i + 1} / ${SHOTS}`;
+        if (i > 0) {
+          boothMsg.textContent = text("pose.nextPose");
+          await w(1100);
+          boothMsg.textContent = "";
+        }
+        for (const n of [3, 2, 1]) {
+          boothCount.textContent = String(n);
+          boothCount.classList.remove("on");
+          void boothCount.offsetWidth;
+          boothCount.classList.add("on");
+          music.pop();
+          await w(900);
+        }
+        boothCount.textContent = "";
         boothCount.classList.remove("on");
-        void boothCount.offsetWidth;
-        boothCount.classList.add("on");
-        music.pop();
-        await w(900);
+        const photo = toPhoto(boothVideo, boothVideo.videoWidth, boothVideo.videoHeight, B.mirror);
+        shots.push(photo);
+        flash();
+        boothThumbs[i].style.backgroundImage = `url("${photo}")`;
+        boothThumbs[i].classList.add("on");
+        await w(450);
       }
-      boothCount.textContent = "";
-      boothCount.classList.remove("on");
-      const photo = toPhoto(boothVideo, boothVideo.videoWidth, boothVideo.videoHeight, true);
       stopCamera();
-      await showShot(photo, w);
+      await showStrip(shots, w);
     } finally {
       S.posing = false;
     }
   });
 }
 
-/** Flash, then the print slides out of the camera and develops. */
-async function showShot(photo, w) {
-  anim($("#flash"), [{ opacity: 0 }, { opacity: 0.92, offset: 0.15 }, { opacity: 0 }], { duration: reduced() ? 1 : 420 });
-  music.shutter();
-  usePhoto(photo);
-  boothShot.src = photo;
+function stripText() {
+  const date = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  return { title: text("pose.stripTitle"), footer: text("pose.stripFooter"), date };
+}
+
+/** Draws the strip in the chosen frame. A newer request wins over an older one. */
+async function renderStrip() {
+  const my = ++B.render;
+  const frame = B.frame;
+  const canvas = await composeStrip(B.shots, B.stripText, frame);
+  const blob = await toBlob(canvas);
+  if (my !== B.render || !blob) return false;
+  const url = URL.createObjectURL(blob);
+  boothShot.src = url;
+  await boothShot.decode().catch(() => {});
+  if (my !== B.render) return false;
+  if (B.stripUrl) URL.revokeObjectURL(B.stripUrl);
+  B.strip = blob;
+  B.stripUrl = url;
+  B.stripFrame = frame;
+  return true;
+}
+
+/** The framed strip comes out of the booth and develops. */
+async function showStrip(photos, w) {
+  usePhotos(photos);
+  B.shots = photos.slice(0, SHOTS);
+  B.stripText = stripText();
+  await renderStrip();
+  await w(0);
   setBooth("shot");
-  await w(300);
-  miniPrint.classList.add("developing");
-  miniPrint.style.visibility = "visible";
-  const pr = miniPrint.getBoundingClientRect();
-  const cam = $(".camera-body").getBoundingClientRect();
-  const dy = Math.max(0, cam.top + 6 - pr.top);
-  const f = dy > 0 ? Math.min(0.95, pr.height / dy) : 0.5;
+  stripPrint.classList.add("show", "developing");
   await done(
     anim(
-      miniPrint,
+      stripPrint,
       [
-        { transform: `translateY(${dy}px)`, clipPath: `inset(0 0 ${pr.height}px 0)` },
-        { transform: `translateY(${dy - pr.height}px)`, clipPath: "inset(0 0 0px 0)", offset: f },
-        { transform: "translateY(0) rotate(-3deg)", clipPath: "inset(0 0 0px 0)" },
+        { transform: "translateY(38%)", opacity: 0 },
+        { transform: "translateY(-2%) rotate(-1.5deg)", opacity: 1, offset: 0.75 },
+        { transform: "translateY(0) rotate(-1.5deg)", opacity: 1 },
       ],
-      { duration: 1500, easing: "cubic-bezier(.25,.6,.3,1)", fill: "forwards" }
+      { duration: 1300, easing: "cubic-bezier(.25,.6,.3,1)", fill: "forwards" }
     )
   );
-  await w(300);
-  miniPrint.classList.remove("developing");
-  await w(900);
-  showBubble($("#pose-bubble"), text("pose.smile"));
-  focusQuiet($("#to-wish-btn"));
+  await w(250);
+  stripPrint.classList.remove("developing");
+  focusQuiet($("#save-btn"));
+}
+
+// Frame designs: five swatches; the strip is redrawn in the one she picks.
+const frameName = $("#frame-name");
+framePicker.setAttribute("aria-label", text("pose.frames"));
+for (const fr of FRAMES) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "swatch";
+  b.dataset.frame = fr.id;
+  b.setAttribute("role", "radio");
+  b.setAttribute("aria-label", fr.name);
+  b.title = fr.name;
+  b.style.setProperty("--sw", fr.swatch);
+  b.addEventListener("click", () => setFrame(fr.id));
+  framePicker.appendChild(b);
+}
+function showFrameChoice() {
+  for (const b of $$(".swatch", framePicker)) b.setAttribute("aria-checked", String(b.dataset.frame === B.frame));
+  frameName.textContent = (FRAMES.find((f) => f.id === B.frame) || FRAMES[0]).name;
+}
+showFrameChoice();
+
+async function setFrame(id) {
+  if (id === B.frame && B.stripFrame === id) return;
+  B.frame = id;
+  showFrameChoice();
+  try {
+    localStorage.setItem(FRAME_KEY, id);
+  } catch {
+    /* fine: just not remembered */
+  }
+  if (S.booth !== "shot" || !B.shots.length) return;
+  music.pop();
+  stripPrint.classList.add("swapping");
+  await renderStrip();
+  stripPrint.classList.remove("swapping");
+}
+
+/** Front ↔ back on a phone; the next camera on a computer (e.g. a digicam). */
+async function switchCamera() {
+  if (S.booth !== "live" || S.posing || !B.stream) return;
+  const st = B.stream.getVideoTracks()[0]?.getSettings?.() || {};
+  if (st.facingMode) {
+    B.facing = st.facingMode === "user" ? "environment" : "user";
+    B.deviceId = null;
+  } else {
+    const cams = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((d) => d.kind === "videoinput");
+    if (cams.length < 2) return;
+    const i = cams.findIndex((c) => c.deviceId === st.deviceId);
+    B.deviceId = cams[(i + 1) % cams.length].deviceId || null;
+  }
+  startCamera();
 }
 
 function onShutter() {
   if (S.booth === "nocam") boothFile.click();
-  else takePhoto();
+  else takePhotos();
 }
 
-boothFile.addEventListener("change", () => {
-  const file = boothFile.files && boothFile.files[0];
+function fileToPhoto(file) {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      resolve(toPhoto(img, img.naturalWidth, img.naturalHeight, false));
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    img.src = url;
+  });
+}
+
+boothFile.addEventListener("change", async () => {
+  const files = [...(boothFile.files || [])].slice(0, SHOTS);
   boothFile.value = "";
-  if (!file || S.posing) return;
+  if (!files.length || S.posing || S.booth === "counting") return;
   S.posing = true;
-  const url = URL.createObjectURL(file);
-  const img = new Image();
-  img.onload = () => {
-    const photo = toPhoto(img, img.naturalWidth, img.naturalHeight, false);
-    URL.revokeObjectURL(url);
-    seq((w) => showShot(photo, w)).finally(() => (S.posing = false));
-  };
-  img.onerror = () => {
-    URL.revokeObjectURL(url);
+  try {
+    const photos = (await Promise.all(files.map(fileToPhoto))).filter(Boolean);
+    if (photos.length) {
+      stopCamera();
+      clearThumbs();
+      hideStrip();
+      await seq((w) => {
+        flash();
+        return showStrip(photos, w);
+      });
+    }
+  } finally {
     S.posing = false;
-  };
-  img.src = url;
+  }
 });
 
-/** Puts the picture into the blank frame (viewer and tree) and keeps it on this device. */
-function usePhoto(photo, { store = true } = {}) {
-  B.photo = photo;
+/** Shows the pictures in the frame (viewer and tree), taking turns, and keeps them on this device. */
+function usePhotos(photos, { store = true } = {}) {
+  B.photos = photos.slice(0, SHOTS);
+  for (const a of turns.splice(0)) a.cancel();
+  const html = B.photos.map((p) => `<img src="${p}" alt="" draggable="false">`).join("");
   for (const win of [$(".blank-window", invitePrint), $(".blank-window", inviteOrn)]) {
     win.classList.add("has-photo");
-    win.innerHTML = `<img src="${photo}" alt="" draggable="false">`;
+    win.innerHTML = html;
+    takeTurns(win);
   }
   const front = text("invite.frontTaken");
   $(".print-caption", invitePrint).textContent = front;
@@ -1253,28 +1697,75 @@ function usePhoto(photo, { store = true } = {}) {
   inviteOrn.setAttribute("aria-label", `${text("invite.label")}: ${front}`);
   if (store) {
     try {
-      localStorage.setItem(PHOTO_KEY, photo);
+      localStorage.setItem(PHOTOS_KEY, JSON.stringify(B.photos));
+      localStorage.removeItem(OLD_PHOTO_KEY);
     } catch {
-      /* storage full or blocked: the picture still shows until the page closes */
+      /* storage full or blocked: the pictures still show until the page closes */
     }
   }
 }
 
-function savePhoto() {
-  if (!B.photo) return;
+/** A slow crossfade through the pictures; with reduced motion only the first shows. */
+function takeTurns(win) {
+  const imgs = $$("img", win);
+  const n = imgs.length;
+  if (n < 2 || reduced()) return;
+  const per = 2800;
+  const dur = per * n;
+  const f = 700 / dur;
+  imgs.forEach((img, i) => {
+    const a = img.animate(
+      [
+        { opacity: 0, offset: 0 },
+        { opacity: 1, offset: f },
+        { opacity: 1, offset: 1 / n },
+        { opacity: 0, offset: 1 / n + f },
+        { opacity: 0, offset: 1 },
+      ],
+      { duration: dur, iterations: Infinity, delay: -(((n - i) % n) * per + 700) }
+    );
+    if (S.scene !== "tree") a.pause();
+    turns.push(a);
+  });
+}
+
+function isIOS() {
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+/** Saves the framed strip: share sheet on iPhone ("Save Image" → Photos), a download elsewhere. */
+async function savePhoto() {
+  if (!B.strip) return;
+  const name = "christmas-natin-photobooth.jpg";
+  if (isIOS() && navigator.canShare && window.File) {
+    const file = new File([B.strip], name, { type: "image/jpeg" });
+    if (navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] });
+        return;
+      } catch (e) {
+        if (e && e.name === "AbortError") return; // she closed the sheet
+      }
+    }
+  }
   const a = document.createElement("a");
-  a.href = B.photo;
-  a.download = "christmas-natin.jpg";
+  a.href = B.stripUrl;
+  a.download = name;
   document.body.appendChild(a);
   a.click();
   a.remove();
 }
 
 try {
-  const kept = localStorage.getItem(PHOTO_KEY);
-  if (kept && kept.startsWith("data:image/")) usePhoto(kept, { store: false });
+  let kept = JSON.parse(localStorage.getItem(PHOTOS_KEY) || "null");
+  if (!Array.isArray(kept)) {
+    const one = localStorage.getItem(OLD_PHOTO_KEY);
+    kept = one ? [one] : [];
+  }
+  kept = kept.filter((p) => typeof p === "string" && p.startsWith("data:image/")).slice(0, SHOTS);
+  if (kept.length) usePhotos(kept, { store: false });
 } catch {
-  /* private mode: nothing kept */
+  /* private mode or unreadable: nothing kept */
 }
 setBooth("starting");
 S.boothReady = true;
@@ -1288,7 +1779,7 @@ async function poseToWish() {
   const wish = sceneEl("wish");
   resetWish();
   wish.classList.add("showing");
-  app.dataset.scene = "wish";
+  setSky("wish");
   const target = $(".wish-parol").getBoundingClientRect();
   const fly = document.createElement("div");
   fly.className = "fly-parol";
@@ -1330,7 +1821,7 @@ async function wishToTree() {
   const wish = sceneEl("wish");
   const tree = sceneEl("tree");
   tree.classList.add("showing");
-  app.dataset.scene = "tree";
+  setSky("tree");
   anim(wish, [{ transform: "none", opacity: 1 }, { transform: "translateY(-30%)", opacity: 0 }], {
     duration: 1200,
     easing: "cubic-bezier(.6,0,.3,1)",
@@ -1370,13 +1861,21 @@ function startWish() {
       await w(i === 0 ? 500 : 2300);
       l.classList.add("on");
     }
+    finale();
   });
   focusQuiet(wishBears);
 }
 
+/** Quiet fireworks over the snow: two round ones, then a heart. */
+function finale() {
+  snow.firework(0.24, 0.3, { color: 0, size: 0.9 });
+  snow.firework(0.78, 0.24, { color: 3, size: 0.8, delay: 550 });
+  snow.firework(0.5, 0.2, { shape: "heart", color: 1, size: 1.35, delay: 1500 });
+}
+
 function heartsShower() {
   const r = wishBears.getBoundingClientRect();
-  const n = reduced() ? 6 : 18;
+  const n = reduced() ? 6 : P.lite ? 10 : 18;
   const heart = `<svg viewBox="0 0 20 18"><path d="M10 17 C 2 11 0 7 1.5 4 C 3 1 7 0.5 10 4 C 13 0.5 17 1 18.5 4 C 20 7 18 11 10 17 Z" fill="#ffc86b" stroke="#c9a24a"/></svg>`;
   for (let k = 0; k < n; k++) {
     const el = document.createElement("div");
@@ -1409,6 +1908,7 @@ function onBearsTap() {
   wishBears._t = setTimeout(() => wishBears.classList.remove("squeeze"), 1100);
   music.pop();
   heartsShower();
+  snow.firework(0.2 + Math.random() * 0.6, 0.18 + Math.random() * 0.14, { shape: Math.random() < 0.5 ? "heart" : "round", color: 1, size: 0.9 });
 }
 
 // ─── Replay ─────────────────────────────────────────────────────────────
@@ -1424,7 +1924,7 @@ async function replay() {
     await done(a);
     resetAll();
     sceneEl("globe").classList.add("showing");
-    app.dataset.scene = "globe";
+    setSky("globe");
     await done(anim(sceneEl("globe"), [{ opacity: 0 }, { opacity: 1 }], { duration: 800 }));
     setScene("globe");
     cancelAnims();
@@ -1451,6 +1951,7 @@ function resetAll() {
   });
   inviteOrn.hidden = true;
   inviteOrn.classList.remove("lifted");
+  placeSlots(false);
   treeGift.classList.remove("opened");
   treeFit.classList.remove("soft");
   sceneEl("tree").classList.remove("viewing");
@@ -1527,13 +2028,16 @@ $("#letter-back").addEventListener("click", () => go("tree"));
 envelope.addEventListener("click", openEnvelope);
 $("#what-btn").addEventListener("click", () => go("tree", { invite: true }));
 $("#again-btn").addEventListener("click", () => {
-  hideBubble($("#pose-bubble"));
-  miniPrint.style.visibility = "";
-  cancelAnims(miniPrint);
+  hideStrip();
+  clearThumbs();
   startCamera();
 });
 $("#shutter-btn").addEventListener("click", onShutter);
 $("#save-btn").addEventListener("click", savePhoto);
+uploadBtn.addEventListener("click", () => boothFile.click());
+switchBtn.addEventListener("click", switchCamera);
+switchBtn.setAttribute("aria-label", text("pose.switchCam"));
+switchBtn.title = text("pose.switchCam");
 $("#to-wish-btn").addEventListener("click", () => go("wish"));
 wishBears.addEventListener("click", onBearsTap);
 $("#back-pictures-btn").addEventListener("click", () => go("tree"));
@@ -1588,7 +2092,8 @@ resetGlobe();
 setScene("globe");
 updateMute();
 fitAll();
-globeSnow.start();
+sizeSnow();
+checkFrames();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitAll);
 
 // Read-only hooks for the automated tests.
@@ -1617,7 +2122,14 @@ window.__xmas = {
       song: music.songState,
       posing: S.posing,
       booth: S.booth,
-      hasPhoto: !!B.photo,
+      hasPhoto: B.photos.length > 0,
+      photos: B.photos.length,
+      strip: !!B.strip,
+      frame: B.frame,
+      stripFrame: B.stripFrame,
+      cams: B.cams,
+      mirror: B.mirror,
+      lite: P.lite,
     };
   },
 };

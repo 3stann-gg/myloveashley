@@ -88,6 +88,12 @@ export function sharedDefs() {
       <linearGradient id="gSnow" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfd9ea"/>
       </linearGradient>
+      <linearGradient id="gMound" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ffffff"/><stop offset=".3" stop-color="#f1f5fc"/><stop offset=".78" stop-color="#d5dff0" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="gSnowCap" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#f1f6ff"/><stop offset="1" stop-color="#c5d3ea"/>
+      </linearGradient>
       <linearGradient id="gPine" x1="0" y1="0" x2="1" y2="0">
         <stop offset="0" stop-color="#3c7c58"/><stop offset=".55" stop-color="#2b6347"/><stop offset="1" stop-color="#1a4430"/>
       </linearGradient>
@@ -388,52 +394,62 @@ export function bearFront(opts = {}) {
   </g>`;
 }
 
-/** Bear seen from behind (for the wish scene). Origin = seat. */
-export function bearBack(opts = {}) {
-  const kind = opts.kind || "caramel";
+/**
+ * Bear seen from behind (for the wish scene), as two pieces so a scarf can go
+ * between them: the body, and the head that rests on it. Origin = seat.
+ */
+export function bearBack(kind) {
   const k = BEARS[kind];
   const fur = `url(#gFur-${kind})`;
   const s = `stroke="${k.dark}" stroke-opacity=".8" stroke-width="1.4"`;
   const felt = `fill="url(#pFelt)"`;
   const fuzz = `fill="none" stroke="${k.hi}" stroke-width="2.3" stroke-dasharray=".01 2.1" stroke-linecap="round" opacity=".65"`;
+  const seam = `fill="none" stroke="${k.dark}" stroke-width="1" stroke-dasharray="1.8 2.4" stroke-linecap="round"`;
+  const inner = `url(#gInner-${kind})`;
   const bow =
     kind === "cream"
-      ? `<g transform="translate(-15,-114) rotate(-18)">
+      ? `<g transform="translate(17,-49) rotate(24) scale(.95)">
+          <path d="M-3 1 L -8 12 L -3 10 L 0 13 L 3 3 Z M 3 1 L 8 12 L 3 10 L 0 13 Z" fill="url(#gRibbon)" stroke="${C.cranberryDark}" stroke-width=".9" stroke-linejoin="round"/>
           <path d="M0 0 C -6 -10 -18 -9 -17 0 C -18 9 -6 10 0 0 Z" fill="url(#gVelvet)" stroke="${C.cranberryDark}" stroke-width="1.1"/>
           <path d="M0 0 C 6 -10 18 -9 17 0 C 18 9 6 10 0 0 Z" fill="url(#gVelvet)" stroke="${C.cranberryDark}" stroke-width="1.1"/>
           <path d="M-4 -2 C -8 -6 -13 -6 -14 -2 M4 -2 C 8 -6 13 -6 14 -2" fill="none" stroke="#ffb3bf" stroke-opacity=".5" stroke-width="1.4" stroke-linecap="round"/>
           <circle r="4" fill="${C.cranberryLight}" stroke="${C.cranberryDark}" stroke-width="1"/>
         </g>`
       : "";
-  // Warm rim light from the house window on the right, cool moonlight on the left.
-  return `
-  <g class="bear-back bear-${kind} ${opts.cls || ""}">
-    <ellipse cx="0" cy="2" rx="44" ry="6.5" fill="#0b1630" opacity=".35"/>
-    <ellipse cx="-31" cy="-46" rx="10" ry="19" fill="${fur}" ${s} transform="rotate(14 -31 -46)"/>
-    <ellipse cx="31" cy="-46" rx="10" ry="19" fill="${fur}" ${s} transform="rotate(-14 31 -46)"/>
-    <ellipse cx="0" cy="-38" rx="34" ry="36" fill="${fur}" ${s}/>
-    <ellipse cx="0" cy="-38" rx="34" ry="36" ${felt}/>
-    <ellipse cx="0" cy="-38" rx="34.8" ry="36.8" ${fuzz}/>
-    <path d="M30 -60 Q 36 -38 28 -12" fill="none" stroke="#ffcf86" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"/>
-    <path d="M0 -72 V -6" fill="none" stroke="${k.dark}" stroke-width="1" stroke-dasharray="1.8 2.4" opacity=".5"/>
-    <circle cx="0" cy="-10" r="7" fill="${fur}" ${s}/>
-    <circle cx="0" cy="-10" r="7" ${felt}/>
+  // Their outer arm rests at their side; the inner one is behind the other bear.
+  const side = kind === "cream" ? 1 : -1;
+  const ear = (x) => `
+        <circle cx="${x}" cy="-46" r="11.5" fill="${fur}" ${s}/>
+        <circle cx="${x}" cy="-46" r="6.6" fill="${inner}" opacity=".55"/>
+        <circle cx="${x}" cy="-46" r="12.2" ${fuzz}/>`;
+  // Warm light from the cabin on the right, cool moonlight on the left.
+  return {
+    body: `
+    <g transform="rotate(${side * -9} ${side * 29} -56)">
+      <ellipse cx="${side * 30}" cy="-37" rx="9.5" ry="21" fill="${fur}" ${s}/>
+      <ellipse cx="${side * 30}" cy="-37" rx="10.2" ry="21.7" ${fuzz}/>
+    </g>
+    <path d="M0 -74 C 21 -74 31 -52 33 -32 C 35 -10 22 0 0 0 C -22 0 -35 -10 -33 -32 C -31 -52 -21 -74 0 -74 Z" fill="${fur}" ${s}/>
+    <path d="M0 -74 C 21 -74 31 -52 33 -32 C 35 -10 22 0 0 0 C -22 0 -35 -10 -33 -32 C -31 -52 -21 -74 0 -74 Z" ${felt}/>
+    <path d="M0 -74.6 C 21.6 -74.6 31.7 -52 33.7 -32 C 35.7 -10 22 .7 0 .7 C -22 .7 -35.7 -10 -33.7 -32 C -31.7 -52 -21.6 -74.6 0 -74.6 Z" ${fuzz}/>
+    <path d="M0 -70 V -20" ${seam} opacity=".45"/>
+    <circle cx="0" cy="-11" r="7.6" fill="${inner}" ${s}/>
+    <circle cx="0" cy="-11" r="8.2" ${fuzz}/>
+    <path d="M${kind === "cream" ? "29 -50 Q 34 -32 29 -13" : "-29 -50 Q -34 -32 -29 -13"}" fill="none" stroke="${kind === "cream" ? "#ffcf86" : "#cfe0ff"}" stroke-opacity="${kind === "cream" ? 0.45 : 0.25}" stroke-width="3" stroke-linecap="round"/>`,
+    head: `
     <g transform="translate(0,-68)">
       <g class="bb-head">
-        <circle cx="-23" cy="-47" r="11.5" fill="${fur}" ${s}/>
-        <circle cx="23" cy="-47" r="11.5" fill="${fur}" ${s}/>
-        <circle cx="-23" cy="-47" r="12.2" ${fuzz}/>
-        <circle cx="23" cy="-47" r="12.2" ${fuzz}/>
+        ${ear(-22)}${ear(22)}
         <circle cx="0" cy="-24" r="30" fill="${fur}" ${s}/>
         <circle cx="0" cy="-24" r="30" ${felt}/>
         <circle cx="0" cy="-24" r="30.8" ${fuzz}/>
-        <path d="M26 -40 Q 31 -26 25 -10" fill="none" stroke="#ffcf86" stroke-opacity=".45" stroke-width="3" stroke-linecap="round"/>
+        <path d="M0 -53 V 5" ${seam} opacity=".4"/>
+        <path d="M25 -38 Q 30 -25 25 -11" fill="none" stroke="#ffcf86" stroke-opacity=".4" stroke-width="3" stroke-linecap="round"/>
         <path d="M-24 -38 Q -29 -26 -24 -12" fill="none" stroke="#cfe0ff" stroke-opacity=".22" stroke-width="3" stroke-linecap="round"/>
-        <path d="M0 -54 V 5" fill="none" stroke="${k.dark}" stroke-width="1" stroke-dasharray="1.8 2.4" opacity=".45"/>
+        ${bow}
       </g>
-    </g>
-    ${bow}
-  </g>`;
+    </g>`,
+  };
 }
 
 /** Tiny wrapped present (red, gold ribbon). Origin = bottom centre. */
@@ -477,16 +493,19 @@ export function flockedPine(x, y, s, { tone = "#1d4a35", snow = "#f6f9ff", cls =
   </g>`;
 }
 
+/** Sorts pieces into a few groups that twinkle together: a handful of animations instead of dozens. */
+const inGroups = (pieces, n, cls) =>
+  Array.from({ length: n }, (_, k) => `<g class="${cls} ${cls}${k}">${pieces.filter((_, i) => i % n === k).join("")}</g>`).join("");
+
 function tinyTree() {
   // A miniature version of the big tree; it "grows" into scene 2.
-  const bulbs = [
-    [-6, -44], [7, -40], [-11, -30], [3, -28], [12, -24], [-14, -16], [-2, -14], [14, -10], [6, -4], [-10, -4],
-  ]
-    .map(
-      ([x, y], i) =>
-        `<g class="tw tw${i % 3}"><circle cx="${x}" cy="${y}" r="5" fill="url(#gHalo)" opacity=".85"/><circle cx="${x}" cy="${y}" r="1.7" fill="${C.honeyLight}"/></g>`
-    )
-    .join("");
+  const bulbs = inGroups(
+    [
+      [-6, -44], [7, -40], [-11, -30], [3, -28], [12, -24], [-14, -16], [-2, -14], [14, -10], [6, -4], [-10, -4],
+    ].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="url(#gHalo)" opacity=".85"/><circle cx="${x}" cy="${y}" r="1.7" fill="${C.honeyLight}"/>`),
+    3,
+    "tw"
+  );
   const snowCap = (y, h) =>
     `<path d="M${-h} ${y} q ${h * 0.25} -3.5 ${h * 0.5} -.6 q ${h * 0.25} -3 ${h * 0.5} 0 q ${h * 0.25} -3 ${h * 0.5} .4 q ${h * 0.25} -3 ${h * 0.5} .2" fill="none" stroke="#f4f8ff" stroke-width="2.4" stroke-linecap="round" opacity=".95"/>`;
   return `
@@ -504,6 +523,48 @@ function tinyTree() {
     <circle cx="0" cy="-62" r="10" fill="url(#gHalo)"/>
     <path d="M0 -67 l2 4.5 4.6.4-3.5 3 1.1 4.6L0 -57l-4.2 2.5 1.1-4.6-3.5-3 4.6-.4z" fill="${C.honey}"/>
   </g>`;
+}
+
+/** On the table in front of the globe: hot chocolate for two, a gingerbread heart and a candy cane. */
+function tableTreats() {
+  const marsh = [[-9, -2, -12], [1, 1.5, 8], [9, -2, 20]]
+    .map(([x, y, a]) => `<rect x="-4.6" y="-4" width="9.2" height="7.6" rx="2.4" fill="#fffaf0" stroke="#e2cfae" stroke-width=".7" transform="translate(${x},${y}) rotate(${a})"/>`)
+    .join("");
+  const mug = `
+    <ellipse cx="4" cy="50" rx="40" ry="8" fill="#000" opacity=".38"/>
+    <path d="M23 10 q 19 -2 18 13 q -1 14 -20 14" fill="none" stroke="#8c1730" stroke-width="7" stroke-linecap="round"/>
+    <path d="M23 10 q 19 -2 18 13 q -1 14 -20 14" fill="none" stroke="#c8394f" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M-26 0 C -26 24 -24 40 -19 47 Q 0 55 19 47 C 24 40 26 24 26 0 Z" fill="url(#gVelvet)" stroke="#5e0c1d" stroke-width="1.2"/>
+    <path d="M-25.4 14 Q 0 24 25.4 14 L 24.4 28 Q 0 38 -24.4 28 Z" fill="#fbf5e6"/>
+    <path d="M-20 22 l3 -3 3 3 -3 3 z M-8 26 l3 -3 3 3 -3 3 z M4 26.6 l3 -3 3 3 -3 3 z M15 23.4 l3 -3 3 3 -3 3 z" fill="#c8394f"/>
+    <path d="M-20 6 C -19 26 -18 36 -14 44" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="4" stroke-linecap="round"/>
+    <ellipse cx="0" cy="0" rx="26" ry="7.4" fill="#e9617a" stroke="#5e0c1d" stroke-width="1"/>
+    <ellipse cx="0" cy=".8" rx="22.4" ry="5.6" fill="#4a2413"/>
+    <ellipse cx="-4" cy="0" rx="14" ry="2.6" fill="#7b4526" opacity=".7"/>
+    ${marsh}`;
+  const steam = `<g class="steam" fill="none" stroke="#fff6e6" stroke-linecap="round">
+      <path d="M-8 -12 q -8 -11 0 -21 q 7 -10 0 -21" stroke-width="4.5" opacity=".22"/>
+      <path d="M7 -11 q 8 -10 1 -20 q -6 -9 1 -18" stroke-width="3.6" opacity=".18"/>
+    </g>`;
+  const cookie = `
+    <path d="M1 21 C -30 -2 -34 -17 -25 -25 C -15 -33 -3 -27 1 -16 C 5 -27 17 -33 27 -25 C 36 -17 32 -2 1 21 Z" fill="#000" opacity=".32" transform="translate(3,6)"/>
+    <path d="M0 20 C -30 -2 -34 -17 -25 -25 C -15 -33 -4 -27 0 -16 C 4 -27 15 -33 25 -25 C 34 -17 30 -2 0 20 Z" fill="#7e451c"/>
+    <path d="M0 17 C -28 -4 -32 -18 -24 -25.5 C -15 -32 -4 -27 0 -16 C 4 -27 15 -32 24 -25.5 C 32 -18 28 -4 0 17 Z" fill="#b9763a"/>
+    <path d="M0 11.5 C -22 -5 -26 -16 -20 -21.5 C -13 -26 -4 -21 0 -11 C 4 -21 13 -26 20 -21.5 C 26 -16 22 -5 0 11.5 Z" fill="none" stroke="#fffaf0" stroke-width="2" stroke-linejoin="round" stroke-dasharray=".1 3.6" stroke-linecap="round"/>
+    <circle cx="-8" cy="-10" r="2.3" fill="#c8394f"/><circle cx="8" cy="-10" r="2.3" fill="#3c7c58"/><circle cx="0" cy="-2" r="2.3" fill="#ffc86b"/>`;
+  const cane = "M-6 34 L 6 -10 q 5 -17 18 -13 q 12 5 7 17";
+  const candy = `
+    <path d="${cane}" fill="none" stroke="#000" stroke-opacity=".32" stroke-width="8.5" stroke-linecap="round" transform="translate(3,5)"/>
+    <path d="${cane}" fill="none" stroke="#8a2436" stroke-width="9" stroke-linecap="round"/>
+    <path d="${cane}" fill="none" stroke="#fffaf2" stroke-width="7.4" stroke-linecap="round"/>
+    <path d="${cane}" fill="none" stroke="#cf2f48" stroke-width="7.4" stroke-dasharray="6 6.4"/>
+    <path d="${cane}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.6" stroke-linecap="round" transform="translate(-1.6,-1)"/>`;
+  return `
+      <g class="treats">
+        <g transform="translate(36,462)">${mug}<g>${steam}</g></g>
+        <g transform="translate(258,498) scale(.95)">${cookie}</g>
+        <g transform="translate(302,472) rotate(24) scale(.9)">${candy}</g>
+      </g>`;
 }
 
 export function globeSVG() {
@@ -524,7 +585,7 @@ export function globeSVG() {
     if (y > 252) return "";
     const big = i % 7 === 0;
     return big
-      ? `<g class="gd gd${i % 3}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="url(#gHalo)"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.1" fill="#fff6d8"/></g>`
+      ? `<g><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="url(#gHalo)"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.1" fill="#fff6d8"/></g>`
       : `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(0.5 + (i % 3) * 0.3).toFixed(2)}" fill="${i % 2 ? "#ffe3a0" : "#fff"}" opacity="${(0.45 + (i % 4) * 0.13).toFixed(2)}"/>`;
   }).join("");
   const sparkles = Array.from({ length: 18 }, (_, i) => {
@@ -547,21 +608,26 @@ export function globeSVG() {
   <svg class="globe-svg" viewBox="0 28 320 372" role="img" aria-hidden="true" focusable="false" overflow="visible">
     <defs>
       <clipPath id="globeClip"><circle cx="160" cy="170" r="133"/></clipPath>
+      <clipPath id="baseClip"><path d="M72 292 C 50 308 38 332 38 356 Q 160 394 282 356 C 282 332 270 308 248 292 Q 160 318 72 292 Z"/></clipPath>
     </defs>
     <g class="table" pointer-events="none">
       <rect x="-1400" y="340" width="3120" height="900" fill="url(#gTable)"/>
       ${planks}
       <rect x="-1400" y="340" width="3120" height="900" fill="url(#gTableLight)"/>
       <path d="M-1400 340 H 1720" stroke="#e2a874" stroke-width="1" opacity=".25"/>
+      ${tableTreats()}
     </g>
+    <g class="stand">
     <!-- warm pool of light on the table under the globe -->
     <ellipse cx="160" cy="372" rx="200" ry="30" fill="url(#gWarm)" opacity=".45"/>
     <ellipse cx="160" cy="378" rx="140" ry="12" fill="#000" opacity=".5"/>
+    <!-- top face of the brass collar: only the rim around the glass shows -->
+    <ellipse cx="160" cy="284" rx="88" ry="13" fill="url(#gBrassBand)" stroke="${C.brassDark}" stroke-width="1"/>
+    </g>
     <circle cx="160" cy="170" r="135" fill="url(#gGlobeIn)"/>
     <g clip-path="url(#globeClip)">
       <g class="globe-inner">
         ${dust}
-        <g id="globeSnowBack"></g>
         ${flockedPine(214, 252, 0.95, { tone: "#183f2d" })}
         ${flockedPine(250, 258, 0.75, { tone: "#1b4532" })}
         ${flockedPine(56, 262, 0.62, { tone: "#1b4532" })}
@@ -578,7 +644,6 @@ export function globeSVG() {
           <text class="z z2" x="10" y="-14" font-size="13">z</text>
           <text class="z z3" x="18" y="-26" font-size="10">z</text>
         </g>
-        <g id="globeSnow"></g>
         <!-- warm light bouncing up from the base -->
         <ellipse cx="160" cy="312" rx="130" ry="30" fill="#ffb347" opacity=".14"/>
       </g>
@@ -595,20 +660,22 @@ export function globeSVG() {
         <circle cx="62" cy="128" r="1.8" opacity=".5"/><circle cx="56" cy="148" r="1.4" opacity=".4"/>
       </g>
       <rect class="glass-hl" x="214" y="60" width="14" height="28" rx="7" fill="#fff" opacity=".16" transform="rotate(32 222 75)"/>
-      <path class="glass-hl" d="M268 190 C 264 230 242 266 206 288" fill="none" stroke="#ffd79a" stroke-opacity=".4" stroke-width="3" stroke-linecap="round"/>
+      <path class="glass-hl" d="M282 196 A 125 125 0 0 1 250 256" fill="none" stroke="#ffe2b0" stroke-opacity=".3" stroke-width="2.4" stroke-linecap="round"/>
       <g class="glass-hl" transform="translate(112,70)" fill="#fff"><path d="M0 -6 L 1 -1 L 6 0 L 1 1 L 0 6 L -1 1 L -6 0 L -1 -1 Z" opacity=".9"/></g>
     </g>
-    <!-- a rounded mahogany base with a thin brass ring -->
-    <path d="M52 298 C 40 312 34 336 38 356 Q 160 394 282 356 C 286 336 280 312 268 298 Q 160 320 52 298 Z" fill="url(#gWoodSide)" stroke="#1c0904" stroke-width="1.4"/>
-    <path d="M52 298 C 40 312 34 336 38 356 Q 160 394 282 356 C 286 336 280 312 268 298 Q 160 320 52 298 Z" fill="url(#gMahoganyTint)"/>
-    ${grain}
-    <path d="M96 314 C 92 330 92 346 98 366" fill="none" stroke="#ffd2a1" stroke-opacity=".22" stroke-width="7" stroke-linecap="round"/>
+    <g class="stand">
+    <!-- a turned mahogany base: narrow under the brass collar, flaring out to the table -->
+    <path d="M72 292 C 50 308 38 332 38 356 Q 160 394 282 356 C 282 332 270 308 248 292 Q 160 318 72 292 Z" fill="url(#gWoodSide)" stroke="#1c0904" stroke-width="1.4"/>
+    <path d="M72 292 C 50 308 38 332 38 356 Q 160 394 282 356 C 282 332 270 308 248 292 Q 160 318 72 292 Z" fill="url(#gMahoganyTint)"/>
+    <g clip-path="url(#baseClip)">${grain}</g>
+    <path d="M90 318 C 80 332 78 348 84 366" fill="none" stroke="#ffd2a1" stroke-opacity=".22" stroke-width="7" stroke-linecap="round"/>
     <path d="M38 356 Q 160 394 282 356 L 283 362 Q 160 400 37 362 Z" fill="#1a0803"/>
-    <ellipse cx="160" cy="298" rx="110" ry="16" fill="url(#gBrassBand)" stroke="${C.brassDark}" stroke-width="1"/>
-    <ellipse cx="160" cy="296" rx="102" ry="11" fill="#4a3208" opacity=".55"/>
-    <path d="M64 302 Q 160 318 256 302" fill="none" stroke="#fff3c8" stroke-opacity=".75" stroke-width="1.1"/>
+    <!-- front lip of the brass collar the glass sits in -->
+    <path d="M72 284 Q 160 310 248 284 L 248 292 Q 160 318 72 292 Z" fill="url(#gBrassBand)" stroke="${C.brassDark}" stroke-width="1"/>
+    <path d="M76 287 Q 160 311 244 287" fill="none" stroke="#fff3c8" stroke-opacity=".7" stroke-width="1"/>
+    <path d="M74 292 Q 160 318 246 292" fill="none" stroke="#1c0904" stroke-opacity=".45" stroke-width="1.6"/>
     <!-- gold heart -->
-    <g class="brass-heart" transform="translate(160,336) scale(1.25)">
+    <g class="brass-heart" transform="translate(160,338) scale(1.2)">
       <path d="M0 10 C -13 0 -16 -6 -12 -10.5 C -7.5 -15 -2 -12 0 -7.5 C 2 -12 7.5 -15 12 -10.5 C 16 -6 13 0 0 10 Z" fill="#1a0803" opacity=".5" transform="translate(.8,1.4)"/>
       <path d="M0 9 C -12 0 -15 -6 -11 -10 C -7 -14 -2 -11 0 -7 C 2 -11 7 -14 11 -10 C 15 -6 12 0 0 9 Z" fill="url(#gBrass)" stroke="${C.brassDark}" stroke-width="1"/>
       <path d="M-7 -7 q 2 -2 4 0" stroke="#fff6d0" stroke-width="1.3" fill="none" stroke-linecap="round"/>
@@ -631,25 +698,25 @@ export function globeSVG() {
         <circle cx="-1.6" cy="-1.8" r="1.7" fill="#fff" opacity=".45"/>
       </g>
     </g>
+    </g>
   </svg>`;
 }
 
 /** Warm string lights drooping across the top of the first scene. */
-export function lightsSVG(count = 11) {
-  const w = 400;
+export function lightsSVG(count = 11, w = 400) {
   const pts = [];
   for (let i = 0; i < count; i++) {
     const t = (i + 0.5) / count;
     const x = t * w;
-    const sag = Math.sin(t * Math.PI * 3) * 6 + 22 + Math.sin(t * Math.PI) * 10;
+    const sag = Math.sin((x / 400) * Math.PI * 3) * 6 + 22 + Math.sin(t * Math.PI) * 10;
     pts.push([x, sag]);
   }
   const cord = `M-10 10 ${pts.map(([x, y]) => `L ${x.toFixed(1)} ${(y - 6).toFixed(1)}`).join(" ")} L ${w + 10} 10`;
+  const halos = inGroups(pts.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="17" fill="url(#gHalo)"/>`), 4, "lb-halo");
   const bulbs = pts
     .map(
-      ([x, y], i) => `
-      <g transform="translate(${x.toFixed(1)},${y.toFixed(1)})" class="lb lb${i % 4}">
-        <circle class="lb-halo" r="17" fill="url(#gHalo)"/>
+      ([x, y]) => `
+      <g transform="translate(${x.toFixed(1)},${y.toFixed(1)})">
         <rect x="-2.6" y="-8" width="5.2" height="4.5" rx="1" fill="url(#gBrassV)" stroke="${C.brassDark}" stroke-width=".5"/>
         <path d="M0 -4 C 4.6 -4 5.4 2 4 4.6 C 2.8 6.8 -2.8 6.8 -4 4.6 C -5.4 2 -4.6 -4 0 -4 Z" fill="url(#gParol)"/>
         <ellipse cx="-1.4" cy="-.6" rx="1.2" ry="2" fill="#fffbea" opacity=".9"/>
@@ -660,7 +727,7 @@ export function lightsSVG(count = 11) {
   <svg class="lights-svg" viewBox="0 0 ${w} 56" preserveAspectRatio="xMidYMin slice" aria-hidden="true" focusable="false">
     <path d="${cord}" fill="none" stroke="#1d2a22" stroke-width="1.6"/>
     <path d="${cord}" fill="none" stroke="#4d6b57" stroke-width=".6" opacity=".6" transform="translate(0,-.6)"/>
-    ${bulbs}
+    ${halos}${bulbs}
   </svg>`;
 }
 
@@ -828,37 +895,36 @@ function needles(cx, bottom, half, scallops, seed) {
   return `<path d="${dark}" stroke="#123522" stroke-width="1.5" stroke-linecap="round" opacity=".55"/><path d="${light}" stroke="#6fae83" stroke-width="1.2" stroke-linecap="round" opacity=".45"/>`;
 }
 
-/** Snow resting on each scallop of a tier. */
+/** Snow lying along the rim of each scallop, thickest in the middle, like a real dusting. */
 function snowHem(cx, bottom, half, scallops, i) {
   const w = half * 2;
   let d = "";
-  for (let s = 0; s < scallops; s++) {
-    if ((s + i) % 3 === 2) continue;
-    const xa = cx + half - (w * s) / scallops - 4;
-    const xb = cx + half - (w * (s + 1)) / scallops + 6;
+  for (let k = 0; k < scallops; k++) {
+    if ((k * 7 + i * 3) % 5 === 4) continue;
+    const xa = cx + half - (w * k) / scallops - 1.5;
+    const xb = cx + half - (w * (k + 1)) / scallops + 1.5;
     const xm = (xa + xb) / 2;
-    d += `M${xa.toFixed(1)} ${bottom - 7} Q ${xm.toFixed(1)} ${bottom + 1} ${xb.toFixed(1)} ${bottom - 7} Q ${xm.toFixed(1)} ${bottom - 4} ${xa.toFixed(1)} ${bottom - 7} Z`;
+    // A soft pillow of snow sitting on top of the bough, its underside following the rim.
+    const h = 1.5 + ((k + i) % 3) * 0.7;
+    d += `M${xa.toFixed(1)} ${bottom - 6} C ${(xa - 1.5).toFixed(1)} ${(bottom - 6 - h * 1.6).toFixed(1)}, ${(xm - 4).toFixed(1)} ${(bottom - 4 - h * 1.7).toFixed(1)}, ${xm.toFixed(1)} ${(bottom - 3 - h * 1.4).toFixed(1)} C ${(xm + 4).toFixed(1)} ${(bottom - 4 - h * 1.7).toFixed(1)}, ${(xb + 1.5).toFixed(1)} ${(bottom - 6 - h * 1.6).toFixed(1)}, ${xb.toFixed(1)} ${bottom - 6} Q ${xm.toFixed(1)} ${bottom + 7} ${xa.toFixed(1)} ${bottom - 6} Z`;
   }
-  return `<path d="${d}" fill="#f4f8ff" stroke="#c9d6ea" stroke-width=".8" opacity="${(0.92 - i * 0.06).toFixed(2)}"/>`;
+  return `<path d="${d}" fill="#0b1f15" opacity=".25" transform="translate(0,2)"/><path d="${d}" fill="url(#gSnowCap)"/>`;
 }
 
-/** Fir fronds poking out of a tier's sides, so the outline feels like real fir. */
+/** Fir fronds poking out of a tier's sides, so the outline reads as needles, not a cut-out. */
 function boughTips(cx, top, bottom, half, i) {
   let fronds = "";
-  let snow = "";
   for (let j = 0; j < 4; j++) {
     const u = 0.32 + j * 0.19;
     const y = top + (bottom - top) * u;
     const w = half * (0.16 + u * 0.84);
     for (const side of [-1, 1]) {
-      const x = cx + side * (w - 5);
-      const len = 15 + ((i * 3 + j * 5) % 6);
-      const tip = `${(side * len).toFixed(1)} ${(len * 0.3).toFixed(1)}`;
-      fronds += `<path d="M${x.toFixed(1)} ${(y - 5).toFixed(1)} q ${(side * len * 0.55).toFixed(1)} -2 ${tip} l ${(-side * 3).toFixed(1)} 1 l ${(side * 1).toFixed(1)} 3 l ${(-side * 4).toFixed(1)} -.5 l ${(side * 0.5).toFixed(1)} 3 q ${(-side * len * 0.5).toFixed(1)} 1 ${(-side * (len - 1.5)).toFixed(1)} 2 Z"/>`;
-      if ((i + j) % 2 === 0) snow += `<path d="M${(x + side * 2).toFixed(1)} ${(y - 5).toFixed(1)} q ${(side * len * 0.5).toFixed(1)} -4 ${(side * (len - 2)).toFixed(1)} ${(len * 0.3 - 1).toFixed(1)} q ${(-side * len * 0.45).toFixed(1)} -1 ${(-side * (len - 2)).toFixed(1)} ${(1 - len * 0.3).toFixed(1)} Z" fill="#f4f8ff" opacity=".92"/>`;
+      const x = cx + side * (w - 7);
+      const len = 9 + ((i * 3 + j * 5) % 5);
+      fronds += `M${x.toFixed(1)} ${(y - 6).toFixed(1)} l ${(side * len).toFixed(1)} ${(len * 0.45).toFixed(1)} l ${(-side * len * 0.45).toFixed(1)} .6 l ${(side * len * 0.35).toFixed(1)} ${(len * 0.35).toFixed(1)} l ${(-side * len * 0.9).toFixed(1)} 1.4 Z `;
     }
   }
-  return `<g fill="#26593e" stroke="${C.pineDark}" stroke-width="1" stroke-linejoin="round">${fronds}</g>${snow}`;
+  return `<path d="${fronds}" fill="#1b4430" stroke="${C.pineDark}" stroke-width=".6" stroke-linejoin="round"/>`;
 }
 
 /** Many tiny fairy lights scattered through the branches (static glow). */
@@ -959,8 +1025,7 @@ export function treeSVG() {
     "M 196 76 C 236 104, 230 130, 170 138 C 110 146, 112 176, 150 196 C 196 220, 262 214, 268 256 C 272 292, 200 296, 150 300 C 92 304, 72 336, 120 362 C 170 388, 268 366, 286 404 C 300 436, 232 452, 196 470 C 176 482, 178 500, 182 512";
   return `
   <svg class="tree-svg" viewBox="0 0 ${TREE_VIEW.w} ${TREE_VIEW.h}" aria-hidden="true" focusable="false">
-    <ellipse cx="180" cy="300" rx="210" ry="270" fill="url(#gTreeGlow)"/>
-    <path d="M6 548 C 30 520 100 512 180 514 C 260 512 330 520 354 548 C 330 560 260 562 180 562 C 100 562 30 560 6 548 Z" fill="url(#gSnow)"/>
+    <path d="M6 548 C 30 520 100 512 180 514 C 260 512 330 520 354 548 C 330 560 260 562 180 562 C 100 562 30 560 6 548 Z" fill="url(#gMound)"/>
     <path d="M24 534 C 70 518 130 514 180 516 C 236 514 296 518 336 534" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".85"/>
     <ellipse cx="180" cy="528" rx="150" ry="16" fill="url(#gWarm)" opacity=".35"/>
     <ellipse cx="180" cy="526" rx="120" ry="10" fill="#000" opacity=".16"/>
@@ -975,8 +1040,9 @@ export function treeSVG() {
     <g class="tree-lights">${cords}${bulbs}</g>
     <g class="garland">
       <path class="garland-shadow" d="${garland}" fill="none" stroke="#000" stroke-opacity=".25" stroke-width="9" stroke-linecap="round" transform="translate(1.5,3)"/>
-      <path class="garland-main" d="${garland}" fill="none" stroke="url(#gRibbon)" stroke-width="7.5" stroke-linecap="round"/>
-      <path class="garland-stitch" d="${garland}" fill="none" stroke="#f3a3ae" stroke-width=".9" stroke-dasharray="3 3.5" opacity=".75"/>
+      <path class="garland-edge" d="${garland}" fill="none" stroke="#5e0c1d" stroke-width="7.8" stroke-linecap="round"/>
+      <path class="garland-main" d="${garland}" fill="none" stroke="url(#gRibbon)" stroke-width="6.2" stroke-linecap="round"/>
+      <path class="garland-stitch" d="${garland}" fill="none" stroke="#ffc4cd" stroke-width="1.5" stroke-linecap="round" opacity=".5" transform="translate(-.5,-1.5)"/>
     </g>
   </svg>`;
 }
@@ -988,6 +1054,9 @@ export function giftSVG(cls = "") {
     <ellipse class="g-glow" cx="0" cy="-44" rx="70" ry="54" fill="url(#gWarm)"/>
     <ellipse cx="0" cy="20" rx="62" ry="7" fill="#000" opacity=".28"/>
     <g class="g-body">
+      <path d="M-52 -40 L -44 -53 H 44 L 52 -40 Z" fill="#4d0a17" stroke="${C.cranberryDark}" stroke-width="1.4" stroke-linejoin="round"/>
+      <path d="M-46 -41 L -40 -51 H 40 L 46 -41 Z" fill="#ffd98a" opacity=".85"/>
+      <path d="M-38 -44 q 9 -13 18 -3 q 8 -12 19 -1 q 9 -11 19 0 q 9 -9 19 4 Z" fill="#fffaf0" stroke="#e6d3ab" stroke-width=".9"/>
       <rect x="-52" y="-42" width="104" height="62" rx="4" fill="url(#gVelvetV)" stroke="${C.cranberryDark}" stroke-width="1.6"/>
       <rect x="-52" y="-42" width="104" height="10" fill="#000" opacity=".16"/>
       <rect x="-52" y="-16" width="104" height="13" fill="url(#gBrassV)"/>
@@ -1133,20 +1202,14 @@ export function heartConstellationSVG() {
     if (i % 6 === 0) {
       return `
       <g transform="translate(${px},${py})"><g class="hdot" style="--i:${i}"><g class="cstar cs${(i / 6) % 3}">
-        <circle r="10" fill="url(#gHalo)" opacity=".85"/>
+        <circle r="11" fill="url(#gHalo)"/>
         <path d="M0 -6 L 1.2 -1.2 L 6 0 L 1.2 1.2 L 0 6 L -1.2 1.2 L -6 0 L -1.2 -1.2 Z" fill="#fff6d6"/>
       </g></g></g>`;
     }
     return `<g class="hdot" style="--i:${i}"><circle cx="${px}" cy="${py}" r="3.6" fill="url(#gHalo)" opacity=".7"/><circle cx="${px}" cy="${py}" r="${(0.9 + (i % 3) * 0.35).toFixed(2)}" fill="#fff3cc"/></g>`;
   }).join("");
-  const field = Array.from({ length: 40 }, (_, i) => {
-    const x = (i * 83) % 300;
-    const y = (i * 47) % 230;
-    return `<circle class="fs fs${i % 4}" cx="${x}" cy="${y}" r="${0.6 + (i % 3) * 0.45}" fill="#fff"/>`;
-  }).join("");
   return `
   <svg class="heart-svg" viewBox="0 0 300 230" aria-hidden="true" focusable="false" preserveAspectRatio="xMidYMid meet">
-    <g class="field">${field}</g>
     <path class="heart-line-glow" d="${d}" fill="none" stroke="${C.honey}" stroke-width="7" stroke-linejoin="round" opacity=".14"/>
     <path class="heart-line" d="${d}" fill="none" stroke="#ffe3a0" stroke-width="1.1" stroke-linejoin="round" opacity=".55"/>
     ${dots}
@@ -1171,12 +1234,12 @@ function starLantern() {
 /** Snowy ground, a log cabin with warm windows, a bench, and the two bears. */
 export function wishLandSVG() {
   // String lights along the eaves.
-  const eave = Array.from({ length: 11 }, (_, i) => {
+  const eave = inGroups(Array.from({ length: 11 }, (_, i) => {
     const t = i / 10;
     const x = -62 + t * 124;
     const y = -14 - (1 - Math.abs(t - 0.5) * 2) * 58 + 3;
-    return `<g class="hl hl${i % 3}"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="url(#gHalo)" opacity=".75"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.6" fill="${i % 3 === 1 ? C.cranberryLight : C.honeyLight}"/></g>`;
-  }).join("");
+    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="url(#gHalo)" opacity=".75"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.6" fill="${i % 3 === 1 ? C.cranberryLight : C.honeyLight}"/>`;
+  }), 3, "hl");
   // Log walls: rounded horizontal logs.
   const logs = Array.from({ length: 6 }, (_, i) => {
     const y = -22 + i * 9.33;
@@ -1199,21 +1262,21 @@ export function wishLandSVG() {
       const sc = 0.8 + t * 0.5;
       return `<ellipse cx="${(x + side).toFixed(1)}" cy="${y.toFixed(1)}" rx="${(2.1 * sc).toFixed(2)}" ry="${(1.1 * sc).toFixed(2)}" transform="rotate(-36 ${(x + side).toFixed(1)} ${y.toFixed(1)})"/>`;
     }).join("");
-  const sparkle = Array.from({ length: 24 }, (_, i) => {
+  const sparkle = inGroups(Array.from({ length: 24 }, (_, i) => {
     const x = (i * 67) % 360;
     const y = 172 + ((i * 31) % 56);
-    return `<circle class="sn sn${i % 3}" cx="${x}" cy="${y}" r="${(0.7 + (i % 3) * 0.3).toFixed(1)}" fill="#fff"/>`;
-  }).join("");
+    return `<circle cx="${x}" cy="${y}" r="${(0.7 + (i % 3) * 0.3).toFixed(1)}" fill="#fff"/>`;
+  }), 3, "sn");
   return `
   <svg class="land-svg" viewBox="0 0 360 230" aria-hidden="true" focusable="false" overflow="visible">
     <!-- distant mountains with snowy peaks -->
-    <path d="M-80 124 L -20 84 L 20 104 L 70 66 L 120 100 L 160 82 L 210 108 L 260 74 L 320 102 L 360 86 L 440 118 L 440 160 L -80 160 Z" fill="#1c2c4c"/>
+    <path d="M-900 160 L -900 112 L -800 84 L -690 116 L -590 78 L -480 112 L -390 88 L -290 118 L -190 80 L -80 118 L -20 84 L 20 104 L 70 66 L 120 100 L 160 82 L 210 108 L 260 74 L 320 102 L 360 86 L 440 118 L 540 84 L 650 114 L 760 80 L 900 112 L 900 160 Z" fill="#34497a"/>
     <path d="M58 74 L 70 66 L 84 76 L 76 74 L 70 79 L 64 74 Z M 250 81 L 260 74 L 272 83 L 264 81 L 258 85 Z M -28 89 L -20 84 L -12 89 Z" fill="#c9d6ea" opacity=".6"/>
-    <path d="M-60 136 Q 30 104 120 120 T 300 110 T 440 118 L 440 260 L -60 260 Z" fill="url(#gHillFar)" opacity=".85"/>
+    <path d="M-900 140 Q -480 112 -60 136 Q 30 104 120 120 T 300 110 T 440 118 L 900 126 L 900 260 L -900 260 Z" fill="url(#gHillFar)" opacity=".85"/>
     ${flockedPine(14, 132, 0.62, { tone: "#1a3b33", snow: "#dfe8f5" })}
     ${flockedPine(44, 138, 0.5, { tone: "#1a3b33", snow: "#dfe8f5" })}
     ${flockedPine(344, 136, 0.7, { tone: "#1a3b33", snow: "#dfe8f5" })}
-    <path d="M-40 146 Q 80 120 200 132 T 400 128 L 400 260 L -40 260 Z" fill="#c9d6ea" opacity=".55"/>
+    <path d="M-900 150 Q -480 134 -40 146 Q 80 120 200 132 T 400 128 L 900 136 L 900 260 L -900 260 Z" fill="#c9d6ea" opacity=".55"/>
     <!-- warm light spilling from the cabin onto the snow -->
     <ellipse cx="262" cy="172" rx="110" ry="24" fill="url(#gWarm)" opacity=".6"/>
     <g class="house" transform="translate(268,140)">
@@ -1265,52 +1328,52 @@ export function wishLandSVG() {
       <ellipse cx="119" cy="240" rx="80" ry="8" fill="#0b1630" opacity=".25"/>
       <rect x="62" y="218" width="8" height="22" fill="url(#gLog)" stroke="#2a1306" stroke-width=".8"/>
       <rect x="168" y="218" width="8" height="22" fill="url(#gLog)" stroke="#2a1306" stroke-width=".8"/>
-      <rect x="50" y="210" width="138" height="10" rx="2.5" fill="url(#gLog)" stroke="#2a1306" stroke-width="1"/>
-      <path d="M54 213 H 184" stroke="#2a1306" stroke-width=".7" opacity=".5"/>
-      <path d="M50 210 q 30 -4 60 -1 q 40 -3 78 1 l 0 3 q -40 -3 -78 0 q -30 -3 -60 1 Z" fill="#f4f8ff" opacity=".9"/>
+      <rect x="44" y="210" width="150" height="10" rx="2.5" fill="url(#gLog)" stroke="#2a1306" stroke-width="1"/>
+      <path d="M48 213 H 190" stroke="#2a1306" stroke-width=".7" opacity=".5"/>
+      <path d="M44 210 q 33 -4 66 -1 q 42 -3 84 1 l 0 3 q -42 -3 -84 0 q -33 -3 -66 1 Z" fill="#f4f8ff" opacity=".9"/>
     </g>
     <path d="M10 194 q 30 -8 60 -2 M 280 188 q 30 -6 58 0" stroke="#fff" stroke-width="3" fill="none" opacity=".7" stroke-linecap="round"/>
     ${sparkle}
   </svg>`;
 }
 
-/** The two bears from behind, heads together, sharing one chunky scarf (tap target). */
+/** The two bears from behind, heads together, his arm around her, sharing one scarf (tap target). */
 export function wishBearsSVG() {
-  const caramel = bearBack({ kind: "caramel" });
-  const cream = bearBack({ kind: "cream" });
-  // One long knitted scarf wrapped around both necks: it dips over each
-  // shoulder line and rises where their heads meet.
-  const band =
-    "M-64 -71 C -54 -58 -16 -55 0 -66 C 16 -55 54 -58 64 -71 Q 67 -64 64 -57 C 54 -43 16 -42 0 -53 C -16 -42 -54 -43 -64 -57 Q -67 -64 -64 -71 Z";
-  const tail = "M-40 -56 C -42 -46 -44 -34 -45 -16 L -29 -15 C -28 -32 -27 -45 -25 -55 Z";
-  const fringe = Array.from({ length: 6 }, (_, i) => {
-    const x = -44.5 + i * 3;
-    return `M${x.toFixed(1)} -16 q ${i % 2 ? 0.9 : -0.9} 5 ${((i % 3) * 0.5 - 0.5).toFixed(1)} ${10 + (i % 3)}`;
-  }).join(" ");
+  const him = bearBack("caramel");
+  const her = bearBack("cream");
+  const left = (part) => `<g transform="translate(-35,0) rotate(4)"><g class="wb-l">${part}</g></g>`;
+  const right = (part) => `<g transform="translate(35,0) rotate(-4)"><g class="wb-r">${part}</g></g>`;
+  const k = BEARS.caramel;
+  const armPath = "M16 -50 C 40 -36 64 -29 86 -34";
+  const arm = `
+    <path d="${armPath}" fill="none" stroke="#3a2010" stroke-opacity=".22" stroke-width="17" stroke-linecap="round" transform="translate(0,4)"/>
+    <path d="${armPath}" fill="none" stroke="${k.dark}" stroke-width="18" stroke-linecap="round"/>
+    <path d="${armPath}" fill="none" stroke="${k.fur}" stroke-width="15.6" stroke-linecap="round"/>
+    <path d="${armPath}" fill="none" stroke="${k.shade}" stroke-width="6" stroke-linecap="round" opacity=".5" transform="translate(0,4.4)"/>
+    <path d="${armPath}" fill="none" stroke="url(#pFelt)" stroke-width="15.6" stroke-linecap="round"/>
+    <path d="${armPath}" fill="none" stroke="${k.hi}" stroke-width="5" stroke-linecap="round" opacity=".55" transform="translate(0,-3.4)"/>
+    <path d="M86.5 -38.6 q 3.4 .4 5.6 -.8 M 87 -34 q 4 .5 6.6 -.4 M 86.5 -29.4 q 3.4 .6 5.6 .2" fill="none" stroke="${k.dark}" stroke-width="1.1" stroke-linecap="round" opacity=".6"/>`;
+  // The scarf goes round both necks; the heads, drawn after it, rest on its upper edge.
+  const band = "M-50 -84 C -60 -80 -61 -66 -53 -60 C -42 -50 -16 -47 0 -56 C 16 -47 42 -50 53 -60 C 61 -66 60 -80 50 -84 Z";
+  const tail = "M-46 -56 C -48 -44 -48 -34 -47 -21 L -31 -20 C -31 -32 -31 -43 -31 -53 Z";
+  const fringe = Array.from({ length: 6 }, (_, i) => `M${(-45.6 + i * 2.7).toFixed(1)} -21 q ${i % 2 ? 0.8 : -0.8} 4 ${((i % 3) * 0.4 - 0.4).toFixed(1)} ${8 + (i % 3)}`).join(" ");
   return `
   <svg class="wish-bears-svg" viewBox="-76 -150 152 158" aria-hidden="true" focusable="false" overflow="visible">
     <g class="wish-bears">
-      <g transform="translate(-29,0) rotate(5)"><g class="wb-l">${caramel}</g></g>
-      <g transform="translate(29,0) rotate(-5)"><g class="wb-r">${cream}</g></g>
-      <!-- soft shadow where they lean together -->
-      <ellipse cx="0" cy="-40" rx="6" ry="26" fill="#2a1306" opacity=".12"/>
+      <ellipse cx="0" cy="0" rx="64" ry="3.4" fill="#0b1630" opacity=".2"/>
+      ${right(her.body)}${left(arm)}${left(him.body)}
       <g class="shared-scarf">
-        <path d="${band}" fill="#2b0710" opacity=".28" transform="translate(0,3)"/>
-        <path d="${band}" fill="url(#gRibbon)" stroke="${C.cranberryDark}" stroke-width="1.1" stroke-linejoin="round"/>
-        <path d="${band}" fill="url(#pCable)"/>
-        <path d="M-62 -66 C -52 -54 -16 -51 0 -62 C 16 -51 52 -54 62 -66" fill="none" stroke="#ffb0bc" stroke-width="2" stroke-linecap="round" opacity=".35"/>
-        <path d="M-62 -60 C -52 -48 -16 -46 0 -57 C 16 -46 52 -48 62 -60" fill="none" stroke="#4d0a17" stroke-width="1.4" opacity=".35"/>
-        <!-- the tail hanging down her back, with a knot -->
-        <path d="${tail}" fill="#2b0710" opacity=".25" transform="translate(2,2)"/>
+        <path d="${band}" fill="#2b0710" opacity=".25" transform="translate(0,3.5)"/>
+        <path d="${tail}" fill="#2b0710" opacity=".25" transform="translate(2,2.5)"/>
         <path d="${tail}" fill="url(#gRibbon)" stroke="${C.cranberryDark}" stroke-width="1.1" stroke-linejoin="round"/>
         <path d="${tail}" fill="url(#pCable)"/>
-        <path d="M-33 -54 C -34 -42 -36 -30 -37 -16" fill="none" stroke="#4d0a17" stroke-width="1" opacity=".4"/>
-        <path d="M-44 -30 L -28 -30.5 M -44.6 -24 L -28.4 -24.5" stroke="${C.ivory}" stroke-width="2.2" opacity=".8"/>
-        <path d="${fringe}" fill="none" stroke="${C.cranberry}" stroke-width="2.4" stroke-linecap="round"/>
-        <ellipse cx="-33" cy="-56" rx="8.5" ry="6.5" fill="url(#gRibbon)" stroke="${C.cranberryDark}" stroke-width="1.1"/>
-        <ellipse cx="-33" cy="-56" rx="8.5" ry="6.5" fill="url(#pCable)"/>
-        <path d="M-38 -58 q 5 -3 10 0" fill="none" stroke="#ffb0bc" stroke-width="1.4" stroke-linecap="round" opacity=".4"/>
+        <path d="M-47.4 -32 L -31 -31 M -47.3 -27 L -31 -26" stroke="${C.ivory}" stroke-width="2.2" opacity=".85"/>
+        <path d="${fringe}" fill="none" stroke="${C.cranberry}" stroke-width="2.3" stroke-linecap="round"/>
+        <path d="${band}" fill="url(#gVelvetV)" stroke="${C.cranberryDark}" stroke-width="1.1" stroke-linejoin="round"/>
+        <path d="${band}" fill="url(#pCable)"/>
+        <path d="M-55 -66 C -43 -55 -16 -52 0 -61 C 16 -52 43 -55 55 -66" fill="none" stroke="#ffb0bc" stroke-width="1.8" stroke-linecap="round" opacity=".35"/>
       </g>
+      ${left(him.head)}${right(her.head)}
     </g>
   </svg>`;
 }
@@ -1371,21 +1434,201 @@ export function illustratedMemories() {
 
 // ─── Scenery behind the scenes ──────────────────────────────────────────
 
-/** A snowy forest edge for behind the tree: pine clusters in both corners and a snow band. */
+/** A full moon with a soft halo, high over the forest. */
+export function moonSVG() {
+  return `
+  <svg class="moon" viewBox="-60 -60 120 120" aria-hidden="true" focusable="false" overflow="visible">
+    <defs>
+      <radialGradient id="gMoon" cx=".38" cy=".34" r=".75">
+        <stop offset="0" stop-color="#fffdf2"/><stop offset=".55" stop-color="#fbeecb"/><stop offset="1" stop-color="#d9c598"/>
+      </radialGradient>
+    </defs>
+    <circle r="96" fill="url(#gMoonGlow)"/>
+    <circle r="27" fill="url(#gMoon)"/>
+    <g fill="#d3bd8d" opacity=".42"><circle cx="-9" cy="-6" r="5.4"/><circle cx="8" cy="5" r="7"/><circle cx="-6" cy="12" r="3.4"/><circle cx="11" cy="-12" r="3"/><circle cx="-17" cy="5" r="2.2"/></g>
+  </svg>`;
+}
+
+/** Pines on both sides of the tree, standing on rolling snow that reaches the bottom of the screen. */
 export function forestSVG() {
   const cluster = (cls) => {
-    const far = [[34, 150, 0.95], [86, 162, 0.7], [128, 170, 0.5]]
-      .map(([x, y, s]) => flockedPine(x, y, s, { tone: "#1b3a40", snow: "#c9d8ec" }))
+    const far = [[52, 176, 0.92], [96, 184, 0.72], [132, 188, 0.5]]
+      .map(([x, y, s]) => flockedPine(x, y, s, { tone: "#1b3a46", snow: "#a9bdd9" }))
       .join("");
-    const near = [[14, 204, 1.7], [70, 206, 1.05]]
-      .map(([x, y, s]) => flockedPine(x, y, s, { tone: "#173a2c", snow: "#eef4fd" }))
+    const near = [[16, 196, 1.5], [74, 198, 0.9]]
+      .map(([x, y, s]) => flockedPine(x, y, s, { tone: "#173a30", snow: "#e3ecf9" }))
       .join("");
     return `<svg class="forest ${cls}" viewBox="0 0 160 200" preserveAspectRatio="xMinYMax meet" aria-hidden="true" focusable="false">${far}${near}</svg>`;
   };
   return `
-  <svg class="forest-ground" viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-    <path d="M0 18 Q 100 4 200 12 T 400 8 L 400 60 L 0 60 Z" fill="#2b4466" opacity=".55"/>
-    <path d="M0 30 Q 90 16 200 24 T 400 22 L 400 60 L 0 60 Z" fill="#dbe5f3" opacity=".92"/>
-  </svg>
-  ${cluster("forest-l")}${cluster("forest-r")}`;
+  ${cluster("forest-l")}${cluster("forest-r")}
+  <svg class="forest-ground" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="gGround" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#e8effa"/><stop offset=".3" stop-color="#c3d1e9"/><stop offset="1" stop-color="#7f95bf"/>
+      </linearGradient>
+      <linearGradient id="gGround2" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#f7faff"/><stop offset=".4" stop-color="#cfdbef"/><stop offset="1" stop-color="#8fa4ca"/>
+      </linearGradient>
+    </defs>
+    <path d="M0 14 C 60 -2 120 4 190 10 S 330 -4 400 12 L 400 200 L 0 200 Z" fill="url(#gGround)"/>
+    <path d="M0 74 C 70 52 130 60 210 78 S 340 60 400 66 L 400 200 L 0 200 Z" fill="url(#gGround2)" opacity=".9"/>
+    <path d="M0 140 C 90 116 170 128 240 138 S 350 128 400 120 L 400 200 L 0 200 Z" fill="#dfe8f7" opacity=".5"/>
+    <ellipse cx="200" cy="30" rx="170" ry="38" fill="url(#gWarm)" opacity=".3"/>
+  </svg>`;
+}
+
+/** Red velvet swags with a gold fringe across the top of the photo booth. */
+export function valanceSVG(width = 400) {
+  const n = Math.round(width / 80);
+  const w = width / n;
+  let swags = "";
+  for (let i = 0; i < n; i++) {
+    const x = i * w;
+    const d = `M${x} 0 H ${x + w} V 16 Q ${x + w / 2} 62 ${x} 16 Z`;
+    const fold = (k) => `M${x + 6} ${8 + k * 6} Q ${x + w / 2} ${20 + k * 13} ${x + w - 6} ${8 + k * 6}`;
+    swags += `
+      <path d="${d}" fill="#000" opacity=".3" transform="translate(0,5)"/>
+      <path d="${d}" fill="url(#gVelvetV)"/>
+      <path d="${fold(0)} ${fold(1)}" fill="none" stroke="#4d0a17" stroke-opacity=".5" stroke-width="3"/>
+      <path d="${fold(0.45)}" fill="none" stroke="#ff9cab" stroke-opacity=".28" stroke-width="2.4"/>
+      <path d="M${x} 16 Q ${x + w / 2} 62 ${x + w} 16" fill="none" stroke="url(#gBrass)" stroke-width="3"/>
+      <path d="M${x + 1} 19 Q ${x + w / 2} 65 ${x + w - 1} 19" fill="none" stroke="#e2b95c" stroke-width="5" stroke-dasharray="1.2 1.7"/>`;
+  }
+  const knots = Array.from({ length: n + 1 }, (_, i) => `<path d="M${i * w - 4} 12 h 8 l 3 22 h -14 z" fill="url(#gVelvetV)" stroke="#5e0c1d" stroke-width=".8"/><circle cx="${i * w}" cy="13" r="5" fill="url(#gBrass)" stroke="${C.brassDark}" stroke-width=".8"/>`).join("");
+  return `<svg class="valance" viewBox="0 0 ${width} 66" preserveAspectRatio="xMidYMin slice" aria-hidden="true" focusable="false">${swags}${knots}</svg>`;
+}
+
+// ─── Little friends on the tree scene ───────────────────────────────────
+
+/** One flying reindeer facing right, centred on (x, y). Legs are their own groups. */
+function reindeer(x, y, cls) {
+  const fur = "#9a6236";
+  const dark = "#6e4020";
+  const light = "#d9ae7f";
+  return `
+  <g class="rd ${cls}">
+    <g class="rd-legs-b" stroke="${dark}" stroke-width="3" stroke-linecap="round">
+      <path d="M${x - 11} ${y + 4} l -10 5"/><path d="M${x - 7} ${y + 6} l -7 8"/>
+    </g>
+    <path d="M${x - 17} ${y - 4} q -6 -3 -5 2 q 2 3 6 1 z" fill="${light}"/>
+    <ellipse cx="${x}" cy="${y}" rx="17" ry="8.5" fill="${fur}"/>
+    <ellipse cx="${x + 1}" cy="${y + 3.5}" rx="11" ry="4" fill="${light}" opacity=".55"/>
+    <g class="rd-legs-f" stroke="${dark}" stroke-width="3" stroke-linecap="round">
+      <path d="M${x + 11} ${y + 4} l 9 6"/><path d="M${x + 7} ${y + 6} l 5 9"/>
+    </g>
+    <path d="M${x + 11} ${y - 4} q 6 -6 9 -12 l 6 3 q -3 7 -8 12 z" fill="${fur}"/>
+    <path d="M${x + 12} ${y - 2} q 6 -3 10 -9" fill="none" stroke="${C.cranberry}" stroke-width="2.6" stroke-linecap="round"/>
+    <circle cx="${x + 17}" cy="${y - 5}" r="2.1" fill="${C.brass}" stroke="${C.brassDark}" stroke-width=".6"/>
+    <g class="rd-head">
+      <path d="M${x + 19} ${y - 19} q -3 -8 -9 -10 M${x + 14} ${y - 25} l -5 0 M${x + 22} ${y - 19} q 1 -9 7 -12 M${x + 26} ${y - 26} l 4 -1"
+        fill="none" stroke="#7a4a24" stroke-width="1.7" stroke-linecap="round"/>
+      <ellipse cx="${x + 22}" cy="${y - 14}" rx="7.5" ry="6.2" fill="${fur}"/>
+      <ellipse cx="${x + 15.5}" cy="${y - 18}" rx="3.6" ry="1.8" fill="${dark}" transform="rotate(-30 ${x + 15.5} ${y - 18})"/>
+      <ellipse cx="${x + 28}" cy="${y - 11.5}" rx="4.6" ry="3.6" fill="${light}"/>
+      <circle cx="${x + 31.6}" cy="${y - 12.4}" r="2" fill="#3a2014"/>
+      <circle cx="${x + 23}" cy="${y - 16}" r="1.2" fill="#24140c"/>
+      <circle cx="${x + 25}" cy="${y - 11.5}" r="1.6" fill="${C.blush}" opacity=".45"/>
+    </g>
+  </g>`;
+}
+
+/** Santa waving from his sleigh, pulled by two reindeer, flying to the right. */
+export function santaSVG() {
+  const trail = [
+    [10, 62, 3.2], [22, 70, 2.2], [30, 58, 1.8], [4, 74, 1.6], [16, 52, 1.4],
+  ]
+    .map(
+      ([x, y, r], i) =>
+        `<path class="sl-tw sl-tw${i % 3}" d="M${x} ${y - r * 2} L ${x + r * 0.45} ${y - r * 0.45} L ${x + r * 2} ${y} L ${x + r * 0.45} ${y + r * 0.45} L ${x} ${y + r * 2} L ${x - r * 0.45} ${y + r * 0.45} L ${x - r * 2} ${y} L ${x - r * 0.45} ${y - r * 0.45} Z" fill="${i % 2 ? "#fff6d8" : C.honey}"/>`
+    )
+    .join("");
+  return `
+  <svg class="santa-svg" viewBox="0 0 250 92" aria-hidden="true" focusable="false">
+    <g class="sl-trail">${trail}</g>
+    <path class="sl-reins" d="M86 44 Q 116 56 146 50 Q 172 46 196 48" fill="none" stroke="#5b2b12" stroke-width="1.3"/>
+    ${reindeer(150, 52, "rd-back")}
+    ${reindeer(200, 46, "rd-lead")}
+    <g class="sl-body">
+      <!-- the sack of presents behind Santa -->
+      <path d="M36 46 q -6 -18 8 -24 q 6 -3 12 2 q 8 10 2 22 z" fill="#8a5a32" stroke="#4b2a14" stroke-width="1"/>
+      <rect x="40" y="16" width="9" height="8" rx="1.2" fill="${C.pine3}" transform="rotate(-12 44 20)"/>
+      <rect x="43.6" y="15.6" width="1.8" height="8.6" fill="${C.brassLight}" transform="rotate(-12 44 20)"/>
+      <!-- Santa -->
+      <g class="sl-santa">
+        <ellipse cx="68" cy="42" rx="15" ry="14" fill="#c4213a"/>
+        <path d="M54 46 q 14 6 28 0" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+        <g class="sl-arm">
+          <path d="M77 36 q 8 -5 11 -14" fill="none" stroke="#c4213a" stroke-width="6.5" stroke-linecap="round"/>
+          <circle cx="88.5" cy="20.5" r="3.8" fill="${C.pine2}"/>
+        </g>
+        <g class="sl-head">
+          <circle cx="68" cy="23" r="9.5" fill="#f6d2b5"/>
+          <path d="M58.6 23 q 0 15 9.4 17 q 9.4 -2 9.4 -17 q -4 5 -9.4 5 q -5.4 0 -9.4 -5 z" fill="#fffdf6"/>
+          <ellipse cx="64.6" cy="27.4" rx="3.6" ry="1.9" fill="#fffdf6"/>
+          <ellipse cx="71.4" cy="27.4" rx="3.6" ry="1.9" fill="#fffdf6"/>
+          <circle cx="68" cy="25.6" r="1.9" fill="#ec9a8c"/>
+          <circle cx="62.6" cy="25" r="2.2" fill="${C.blush}" opacity=".5"/>
+          <circle cx="73.4" cy="25" r="2.2" fill="${C.blush}" opacity=".5"/>
+          <g class="sl-eyes" fill="#2a1a12"><circle cx="65" cy="21.6" r="1.2"/><circle cx="71" cy="21.6" r="1.2"/></g>
+          <path class="sl-happy" d="M63.4 22 q 1.6 -2 3.2 0 M69.4 22 q 1.6 -2 3.2 0" fill="none" stroke="#2a1a12" stroke-width="1.1" stroke-linecap="round"/>
+          <g class="sl-hat">
+            <path d="M58 18 C 58 9 64 5 71 6 C 75 7 77.6 12 78 18 Z" fill="#c4213a"/>
+            <path d="M67 6 C 59 4 52 8 49.4 14.6 L 54.6 15.6 C 56.4 11.6 60.4 9.6 65.6 10.4 Z" fill="#a91a31"/>
+            <circle class="sl-pom" cx="49" cy="15.6" r="3.6" fill="#fffdf6"/>
+            <rect x="57" y="15.4" width="22" height="5.2" rx="2.6" fill="#fffdf6"/>
+          </g>
+        </g>
+      </g>
+      <!-- the sleigh -->
+      <path d="M34 44 q -4 22 13 25 H 98 q 13 0 16 -15 l 3 -14 q -10 5 -20 5 H 52 q -10 0 -18 -1 Z" fill="#b3192f" stroke="${C.cranberryDark}" stroke-width="1.3"/>
+      <path d="M37 48 q 30 5 60 1 q 11 -1 18 -6" fill="none" stroke="${C.brassLight}" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M40 60 q 28 4 58 0" fill="none" stroke="#e05068" stroke-width="1.2" opacity=".6"/>
+      <path d="M50 69 v 7 M 92 69 v 7" stroke="${C.brass}" stroke-width="2.2"/>
+      <path d="M30 77 H 104 q 14 0 14 -12 q 0 -6 -6 -5" fill="none" stroke="${C.brass}" stroke-width="3" stroke-linecap="round"/>
+      <path d="M30 77 H 104" stroke="${C.brassLight}" stroke-width="1" opacity=".8"/>
+    </g>
+  </svg>`;
+}
+
+/** A small, round snowman with a top hat, scarf and twig arms. */
+export function snowmanSVG() {
+  return `
+  <svg class="snowman-svg" viewBox="0 0 100 132" aria-hidden="true" focusable="false" overflow="visible">
+    <defs>
+      <radialGradient id="gSnowBall" cx=".38" cy=".32" r=".75">
+        <stop offset="0" stop-color="#ffffff"/><stop offset=".62" stop-color="#eef4ff"/><stop offset="1" stop-color="#b9c9e6"/>
+      </radialGradient>
+    </defs>
+    <ellipse cx="50" cy="125" rx="32" ry="5.5" fill="#0b1730" opacity=".22"/>
+    <g class="sm-body">
+      <g class="sm-arm-l"><path d="M34 62 L 12 50 M 19 54 l -4 -9 M 15 51 l -9 1" fill="none" stroke="#6b4423" stroke-width="2.6" stroke-linecap="round"/></g>
+      <g class="sm-arm-r"><path d="M66 62 L 88 48 M 81 52 l 3 -9 M 85 50 l 9 0" fill="none" stroke="#6b4423" stroke-width="2.6" stroke-linecap="round"/></g>
+      <circle cx="50" cy="98" r="26" fill="url(#gSnowBall)"/>
+      <circle cx="50" cy="63" r="19" fill="url(#gSnowBall)"/>
+      <g fill="#2b2b36"><circle cx="50" cy="58" r="2.3"/><circle cx="50" cy="67" r="2.3"/><circle cx="50" cy="91" r="2.5"/><circle cx="50" cy="101" r="2.5"/></g>
+      <g class="sm-head">
+        <circle cx="50" cy="33" r="15.5" fill="url(#gSnowBall)"/>
+        <circle class="sm-cheek" cx="40.6" cy="37" r="3.2" fill="#ff8fa0" opacity=".45"/>
+        <circle class="sm-cheek" cx="59.4" cy="37" r="3.2" fill="#ff8fa0" opacity=".45"/>
+        <g class="sm-eyes" fill="#22222c"><circle cx="45" cy="30" r="2.1"/><circle cx="55" cy="30" r="2.1"/><circle cx="45.7" cy="29.3" r=".6" fill="#fff"/><circle cx="55.7" cy="29.3" r=".6" fill="#fff"/></g>
+        <path class="sm-happy" d="M42.6 30.6 q 2.4 -3 4.8 0 M52.6 30.6 q 2.4 -3 4.8 0" fill="none" stroke="#22222c" stroke-width="1.5" stroke-linecap="round"/>
+        <path class="sm-nose" d="M50 33 L 63 35.8 L 50 38 Z" fill="#f08a24" stroke="#c4651a" stroke-width=".6" stroke-linejoin="round"/>
+        <path d="M45 41 q 5 4 10 0" fill="none" stroke="#22222c" stroke-width="1.4" stroke-linecap="round"/>
+        <g class="sm-hat">
+          <ellipse cx="50" cy="20" rx="15" ry="3.4" fill="#2a2230"/>
+          <rect x="40.5" y="3" width="19" height="17.5" rx="2.2" fill="#2a2230"/>
+          <rect x="40.5" y="14.6" width="19" height="3.8" fill="${C.cranberry}"/>
+          <ellipse cx="57" cy="13.6" rx="3" ry="1.5" fill="${C.pine3}" transform="rotate(-25 57 13.6)"/>
+          <circle cx="55" cy="15" r="1.4" fill="${C.cranberryLight}"/><circle cx="56.8" cy="16.2" r="1.2" fill="${C.cranberryLight}"/>
+          <rect x="42" y="4" width="3" height="14" rx="1.5" fill="#fff" opacity=".1"/>
+        </g>
+      </g>
+      <path d="M35 46 q 15 8 30 0 l .6 5.4 q -15.6 8 -31.2 0 z" fill="${C.cranberry}" stroke="${C.cranberryDark}" stroke-width=".8"/>
+      <g class="sm-scarf">
+        <path d="M57 49 l 5 17 l -6.5 1.6 l -3.6 -17 z" fill="${C.cranberryLight}" stroke="${C.cranberryDark}" stroke-width=".8"/>
+        <path d="M57 64.6 l 1 3.4 M 59.6 64 l 1 3.4" stroke="${C.cranberryDark}" stroke-width=".9"/>
+      </g>
+    </g>
+  </svg>`;
 }

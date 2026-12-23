@@ -36,6 +36,18 @@ export default {
     giftLabel: "Red gift",
     defaultCaption: "♡",
     defaultNote: "Favorite ko ’to.",
+    // Sinasabi ni Santa (lumilipad sa langit) at ng snowman kapag pinindot.
+    // Isa-isa, paikot-ikot. Pwedeng magdagdag o magbawas ng linya.
+    santa: [
+      "Ho ho ho! Merry Christmas! ♡",
+      "Nasa nice list kayong dalawa! ♡",
+      "May regalo ka sa ilalim ng tree! ♡",
+    ],
+    snowman: [
+      "Brrr! Ang lamig… pero ang sweet n’yo ♡",
+      "Hug muna? Promise, ’di ako matutunaw ♡",
+      "Hehe, nakikiliti ako! ☃",
+    ],
   },
 
   // ── Photo viewer ──
@@ -79,15 +91,22 @@ P.S. Isang maliit na P.S. dito. ♡`,
 
   // ── Photo booth (totoong camera; ang picture ay nasa phone/PC lang niya, hindi ina-upload) ──
   pose: {
-    hint: "Tabi tayo, tapos smile! ♡",
+    hint: "Tatlong picture tayo. Tabi ka sa’kin, tapos smile! ♡",
     starting: "Wait lang, binubuksan ko ’yung camera…",
-    take: "Take photo ♡",
+    take: "Take photos ♡",
+    nextPose: "Next pose! ♡",
     again: "Retake",
     save: "Save photo",
     toWish: "See my wish ♡",
     smile: "Ayan, ang cute natin! ♡",
-    noCamera: "Ayaw bumukas ng camera dito. Pili ka na lang ng picture natin. ♡",
-    chooseFile: "Choose photo",
+    noCamera: "Ayaw bumukas ng camera dito. Pili ka na lang ng 3 pictures natin. ♡",
+    chooseFile: "Choose photos",
+    upload: "Upload photos",
+    switchCam: "Switch camera",
+    frames: "Frame design",
+    // Nakasulat sa photo strip na mase-save
+    stripTitle: "Christmas natin ♡",
+    stripFooter: "Merry Christmas! ♡",
   },
 
   // ── Scene 5: the wish ──

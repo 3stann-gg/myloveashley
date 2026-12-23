@@ -125,9 +125,11 @@ button {
   inset: 0;
 }
 
+/* A backdrop that isn't showing is hidden for real, so it costs the phone nothing. */
 #sky .sky {
   opacity: 0;
-  transition: opacity 1.2s ease;
+  visibility: hidden;
+  transition: opacity 1.2s ease, visibility 0s 1.2s;
 }
 #app[data-scene="globe"] .sky-globe,
 #app[data-scene="tree"] .sky-tree,
@@ -136,6 +138,8 @@ button {
 #app[data-scene="pose"] .sky-pose,
 #app[data-scene="wish"] .sky-wish {
   opacity: 1;
+  visibility: visible;
+  transition: opacity 1.2s ease, visibility 0s;
 }
 
 .sky-globe {
@@ -146,7 +150,7 @@ button {
 }
 .sky-tree {
   background:
-    radial-gradient(ellipse 70% 50% at 50% 48%, rgba(255, 200, 110, 0.24), transparent 70%),
+    radial-gradient(ellipse 80% 55% at 50% 50%, rgba(255, 190, 120, 0.08), transparent 75%),
     linear-gradient(#0b1730, #13284a 55%, #1b3458);
 }
 .sky-gift {
@@ -190,34 +194,43 @@ button {
 .sky-wish .bough-tl {
   opacity: 0.75;
 }
+/* --ground: how far up the tree stands (set by fitAll), so forest, snow and tree line up. */
 .sky .forest-ground {
   position: absolute;
   left: 0;
   bottom: 0;
   width: 100%;
-  height: clamp(60px, 15%, 150px);
+  height: calc(var(--ground, 24vh) + 10px);
 }
 .sky .forest {
   position: absolute;
-  bottom: 0;
-  height: clamp(140px, 36vh, 340px);
+  bottom: calc(var(--ground, 24vh) - 20px);
+  height: clamp(120px, 30vh, 300px);
   width: auto;
   aspect-ratio: 160 / 200;
 }
 .sky .forest-l {
-  left: -2%;
+  left: -3%;
 }
 .sky .forest-r {
-  right: -2%;
+  right: -3%;
   scale: -1 1;
 }
+.sky .moon {
+  position: absolute;
+  left: 3%;
+  top: clamp(56px, 11%, 120px);
+  width: clamp(84px, 25vw, 150px);
+  aspect-ratio: 1;
+}
 .felt {
-  opacity: 0.09;
-  mix-blend-mode: overlay;
+  opacity: 0.035;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .8 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 #snow {
+  width: 100%; /* a canvas keeps its own pixel size otherwise */
+  height: 100%;
   z-index: 1;
   pointer-events: none;
 }
@@ -356,8 +369,6 @@ button {
   color: var(--text-light);
   background: rgba(10, 18, 34, 0.55);
   border: 1.5px solid rgba(255, 240, 210, 0.75);
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
 }
 .btn-icon {
   width: 50px;
@@ -384,9 +395,7 @@ button {
   padding: 0 1rem 0 0.8rem;
   border-radius: 999px;
   border: 1.5px solid rgba(255, 240, 210, 0.6);
-  background: rgba(24, 12, 20, 0.86);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  background: rgba(24, 12, 20, 0.9);
   cursor: pointer;
   font-size: 0.98rem;
   font-weight: 600;
@@ -407,9 +416,7 @@ button {
   height: 46px;
   border-radius: 50%;
   border: 1.5px solid rgba(255, 240, 210, 0.55);
-  background: rgba(12, 18, 32, 0.8);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  background: rgba(12, 18, 32, 0.88);
   color: var(--honey-light);
   display: grid;
   place-items: center;
@@ -465,15 +472,24 @@ button {
   transform: rotate(45deg);
   border-radius: 3px;
 }
+/* Sits inside the glass, in the night sky above the bear, and scales with the globe. */
+.globe-fit {
+  container-type: inline-size;
+}
 .bubble-globe {
   left: 50%;
-  top: 4%;
+  top: 14%;
   translate: -50% 0;
   width: max-content;
+  max-width: 62cqw;
+  padding: 0.45em 0.85em 0.55em;
+  border-radius: 1em;
+  font-size: clamp(0.95rem, 6.4cqw, 1.7rem);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), inset 0 -2px 0 rgba(120, 80, 40, 0.08);
 }
 .bubble-globe::after {
   bottom: -6px;
-  left: 56%;
+  left: calc(58% - 8px);
 }
 .bubble-parol {
   left: 50%;
@@ -486,17 +502,6 @@ button {
   top: -6px;
   left: calc(50% - 8px);
 }
-.bubble-pose {
-  left: 50%;
-  top: -2%;
-  translate: -50% 0;
-  width: max-content;
-}
-.bubble-pose::after {
-  bottom: -6px;
-  left: 38%;
-}
-
 /* ── Scene 1: snow globe ───────────────────────────────────────────── */
 .lights {
   position: absolute;
@@ -510,16 +515,16 @@ button {
   width: 100%;
   height: 100%;
 }
-.lb .lb-halo {
+.lb-halo {
   animation: twinkle 3.2s ease-in-out infinite;
 }
-.lb1 .lb-halo {
+.lb-halo1 {
   animation-delay: -0.8s;
 }
-.lb2 .lb-halo {
+.lb-halo2 {
   animation-delay: -1.6s;
 }
-.lb3 .lb-halo {
+.lb-halo3 {
   animation-delay: -2.4s;
 }
 .lights.bright .lb-halo {
@@ -533,13 +538,6 @@ button {
   50% {
     opacity: 1;
   }
-}
-.lb .lb-halo,
-.tb .tb-halo,
-.tw,
-.cstar,
-.fs {
-  animation-timing-function: steps(10, jump-none) !important;
 }
 
 #scene-globe .scene-head {
@@ -560,10 +558,20 @@ button {
   display: block;
   overflow: visible;
 }
+/* Snow inside the glass: a round canvas laid exactly over it. */
+.globe-snow {
+  position: absolute;
+  left: 7.8125%;
+  top: 1.882%;
+  width: 84.375%;
+  height: 72.58%;
+  border-radius: 50%;
+  pointer-events: none;
+}
 .globe-svg .glass-hl {
   transition: opacity 0.6s ease;
 }
-.globe-fit.wobble .globe-btn svg {
+.globe-fit.wobble .globe-btn {
   animation: wobble 0.7s var(--ease-soft);
   transform-origin: 50% 90%;
 }
@@ -735,6 +743,24 @@ button {
 .tree-fit {
   --orn-w: 90px;
 }
+/* Warm candle-light behind the tree. Drawn in a box much larger than the tree and
+   faded to nothing well inside it, so it never shows an edge. */
+.tree-fit::before {
+  content: "";
+  position: absolute;
+  left: -42%;
+  right: -42%;
+  top: -14%;
+  bottom: -4%;
+  pointer-events: none;
+  background:
+    radial-gradient(closest-side at 50% 20%, rgba(255, 222, 150, 0.22), rgba(255, 196, 110, 0.07) 55%, transparent),
+    radial-gradient(closest-side at 50% 56%, rgba(255, 176, 92, 0.2), rgba(255, 150, 70, 0.09) 45%, rgba(240, 120, 60, 0.03) 72%, transparent);
+  transition: opacity 0.5s ease;
+}
+.tree-fit.soft::before {
+  opacity: 0.5;
+}
 .tree-art,
 .tree-art svg {
   position: absolute;
@@ -744,18 +770,6 @@ button {
 }
 .tree-art {
   transition: filter 0.5s ease, opacity 0.5s ease;
-}
-.tb .tb-halo {
-  animation: twinkle 3s ease-in-out infinite;
-}
-.tb1 .tb-halo {
-  animation-delay: -0.75s;
-}
-.tb2 .tb-halo {
-  animation-delay: -1.5s;
-}
-.tb3 .tb-halo {
-  animation-delay: -2.25s;
 }
 .tree-fit.soft .tree-art {
   opacity: 0.55;
@@ -897,6 +911,15 @@ button {
   animation: sway var(--sway, 4.2s) ease-in-out infinite alternate;
   animation-delay: var(--sway-delay, 0s);
   border-radius: 6px;
+  transition: left 0.9s var(--ease-soft), top 0.9s var(--ease-soft), scale 0.9s var(--ease-soft);
+}
+/* With the picture frame hanging too: a little smaller, so nothing is covered.
+   Scaled from the hook (transform-origin), so each string stays on its branch. */
+.tree-fit.with-frame .ornament:not(.invite-ornament) {
+  scale: 0.85;
+}
+.invite-ornament {
+  scale: 0.9;
 }
 @keyframes sway {
   from {
@@ -957,20 +980,34 @@ button {
   display: block;
   height: calc(var(--orn-w) * 0.2);
 }
+/* A little glass bulb clipped to the card's corner: frosted until the picture has been seen, then it glows. */
 .orn-bulb {
   position: absolute;
-  top: calc(var(--orn-w) * 0.34 - 4px);
-  left: calc(50% + var(--orn-w) * 0.24);
-  width: 13px;
-  height: 17px;
-  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
-  background: #6d5a35;
-  box-shadow: 0 -3px 0 -1px #4c3a18;
+  z-index: 2;
+  top: calc(var(--orn-w) * 0.34 - 5px);
+  left: calc(50% + var(--orn-w) * 0.36);
+  width: 11px;
+  height: 15px;
+  rotate: 16deg;
+  border-radius: 50% 50% 50% 50% / 42% 42% 58% 58%;
+  background: radial-gradient(circle at 36% 30%, #ffffff 0 12%, #f4ecda 40%, #c9b994);
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.35);
   transition: background 0.6s ease, box-shadow 0.6s ease;
+}
+.orn-bulb::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  width: 7px;
+  height: 5px;
+  translate: -50% 0;
+  border-radius: 1.5px 1.5px 1px 1px;
+  background: linear-gradient(90deg, #8a6620, #f3da92 45%, #8a6620);
 }
 .ornament.lit .orn-bulb {
   background: radial-gradient(circle at 40% 35%, #fffbe6, #ffc86b 60%, #f0a33a);
-  box-shadow: 0 0 18px 9px rgba(255, 200, 107, 0.7), 0 -3px 0 -1px #8a6620;
+  box-shadow: 0 0 16px 7px rgba(255, 200, 107, 0.65), 0 2px 3px rgba(0, 0, 0, 0.3);
 }
 .ornament.lifted .orn-card {
   visibility: hidden;
@@ -1007,11 +1044,16 @@ button {
   background: #000 !important;
 }
 .blank-window.has-photo img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   display: block;
   object-fit: cover;
-  opacity: 1; /* not the viewer's fade-in: this one is a data URL, always ready */
+  opacity: 1; /* not the viewer fade-in: these are data URLs, always ready */
+}
+.blank-window.has-photo img:not(:first-child) {
+  opacity: 0; /* the others fade in turn (see takeTurns) */
 }
 .blank-window .camera-doodle {
   width: 64%;
@@ -1077,7 +1119,7 @@ button {
 .btn-icon {
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0) 50%),
-    rgba(16, 14, 26, 0.8);
+    rgba(16, 16, 32, 0.88);
   border: 1px solid rgba(243, 218, 146, 0.7);
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.05) inset;
 }
@@ -1100,9 +1142,7 @@ button {
 .pager-label {
   padding: 5px 14px 6px;
   border-radius: 16px;
-  background: rgba(12, 16, 30, 0.62);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  background: rgba(14, 20, 38, 0.86);
   box-shadow: 0 0 0 1px rgba(243, 218, 146, 0.25) inset;
 }
 #scene-tree .hint,
@@ -1412,6 +1452,10 @@ button {
   animation: glowpulse 2.6s ease-in-out 1.4s infinite;
 }
 @keyframes glowpulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
   50% {
     opacity: 0.75;
   }
@@ -1438,6 +1482,10 @@ button {
   animation: float 3.2s ease-in-out infinite;
 }
 @keyframes float {
+  0%,
+  100% {
+    transform: none;
+  }
   50% {
     transform: translateY(-8px) rotate(-1.5deg);
   }
@@ -1611,13 +1659,25 @@ button {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transform: scaleX(-1); /* like a mirror, the way selfies feel natural */
   opacity: 0;
   transition: opacity 0.5s ease;
+}
+.booth-video.mirror {
+  transform: scaleX(-1); /* a front camera shows her like a mirror, the way selfies feel natural */
 }
 [data-booth="live"] .booth-video,
 [data-booth="counting"] .booth-video {
   opacity: 1;
+}
+/* Front/back (or next camera) switch, like a phone camera app. */
+.cam-switch {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+}
+.cam-switch[hidden] {
+  display: none;
 }
 .booth-msg {
   position: absolute;
@@ -1672,74 +1732,202 @@ button {
 .pose-head {
   margin-top: 60px;
 }
-.camera-body {
+/* A little marquee over the booth, with bulbs that twinkle. */
+.booth-sign {
   position: relative;
-  z-index: 3;
-  flex: 0 0 auto;
-  margin: 10px auto 0;
-  width: min(78%, 340px);
-  height: 46px;
-  border-radius: 14px 14px 6px 6px;
-  background: linear-gradient(#3a2a22, #22160f);
-  box-shadow: 0 -2px 0 rgba(255, 255, 255, 0.08) inset, 0 10px 24px rgba(0, 0, 0, 0.4);
-  pointer-events: none;
+  display: inline-block;
+  margin: 0 0 10px;
+  padding: 9px 24px 8px;
+  border-radius: 12px;
+  background: linear-gradient(#2e0c15, #170609);
+  box-shadow:
+    0 0 0 3px #6e1022,
+    0 0 0 4.5px rgba(243, 218, 146, 0.8),
+    0 10px 26px rgba(0, 0, 0, 0.5),
+    0 0 34px rgba(255, 190, 110, 0.28);
 }
-.camera-body::before {
+.booth-sign::before {
   content: "";
   position: absolute;
-  inset: 5px;
-  border: 1.5px dashed rgba(201, 162, 74, 0.55);
-  border-radius: 10px 10px 4px 4px;
+  inset: 3px;
+  border: 3.5px dotted #ffe7a6;
+  border-radius: 9px;
+  filter: drop-shadow(0 0 3px rgba(255, 200, 110, 0.95));
+  animation: bulbs 1.6s steps(2, jump-none) infinite alternate;
 }
-.cam-slot {
-  position: absolute;
-  left: 18%;
-  right: 18%;
-  top: 7px;
-  height: 6px;
-  border-radius: 3px;
-  background: #0b0705;
+@keyframes bulbs {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.55;
+  }
 }
-.cam-lens {
-  position: absolute;
-  right: 14px;
-  top: 16px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #8fb0d8, #1b2a44 60%, #0b0f18);
-  border: 2px solid var(--brass);
+.booth-sign span {
+  display: block;
+  font: 600 clamp(0.78rem, 3.4vw, 1rem) / 1.2 var(--serif);
+  letter-spacing: 0.3em;
+  margin-right: -0.3em;
+  white-space: nowrap;
+  text-transform: uppercase;
+  background: linear-gradient(#fff3c8, #e8c46a 55%, #b8862e);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.6));
 }
-.mini-print {
+/* Gold hairline and corner brackets inside the booth, like a viewfinder. */
+.booth-frame::after {
+  content: "";
   position: absolute;
+  inset: 9px;
   z-index: 2;
-  left: 50%;
-  bottom: 0;
-  width: 66%;
-  margin: 0;
-  padding: 5% 5% 14%;
-  translate: -50% 0;
-  background: linear-gradient(160deg, #fffdf6, #f2e6cb);
+  pointer-events: none;
+  border-radius: 8px;
+  border: 1px solid rgba(243, 218, 146, 0.28);
+  background:
+    linear-gradient(#f3da92, #f3da92) top left / 22px 2px,
+    linear-gradient(#f3da92, #f3da92) top left / 2px 22px,
+    linear-gradient(#f3da92, #f3da92) top right / 22px 2px,
+    linear-gradient(#f3da92, #f3da92) top right / 2px 22px,
+    linear-gradient(#f3da92, #f3da92) bottom left / 22px 2px,
+    linear-gradient(#f3da92, #f3da92) bottom left / 2px 22px,
+    linear-gradient(#f3da92, #f3da92) bottom right / 22px 2px,
+    linear-gradient(#f3da92, #f3da92) bottom right / 2px 22px;
+  background-repeat: no-repeat;
+  opacity: 0.85;
+}
+/* Three-shot booth: step counter and the pictures taken so far. */
+.booth-step {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: rgba(20, 8, 12, 0.62);
+  border: 1px solid rgba(243, 218, 146, 0.65);
+  color: var(--honey-light);
+  font: 600 0.85rem/1.4 var(--serif);
+  letter-spacing: 0.06em;
+}
+.booth-step:empty {
+  display: none;
+}
+.booth-thumbs {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: none;
+  gap: 6px;
+}
+[data-booth="counting"] .booth-thumbs {
+  display: flex;
+}
+.booth-thumbs span {
+  width: clamp(38px, 11vw, 58px);
+  aspect-ratio: 4 / 3;
+  border: 2px solid var(--ivory);
   border-radius: 3px;
-  box-shadow: 0 16px 30px rgba(0, 0, 0, 0.45);
+  background: rgba(255, 248, 236, 0.18) center / cover no-repeat;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  opacity: 0.35;
+  transform: scale(0.85);
+  transition: opacity 0.35s ease, transform 0.45s var(--ease-spring);
+}
+.booth-thumbs span.on {
+  opacity: 1;
+  transform: none;
+}
+/* The framed strip that comes out after the third picture. */
+[data-booth="shot"] .pose-fit {
   visibility: hidden;
 }
-.mini-img {
-  aspect-ratio: 4 / 3;
-  overflow: hidden;
-  background: #fff;
-  position: relative;
+.strip-print {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  visibility: hidden;
+  pointer-events: none;
 }
-.mini-img img {
-  width: 100%;
-  height: 100%;
+.strip-print.show {
+  visibility: visible;
+}
+.strip-print img {
   display: block;
-  object-fit: cover;
+  height: 100%;
+  width: auto;
+  max-width: 92%;
+  object-fit: contain;
+  border-radius: 8px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55), 0 0 36px rgba(255, 190, 110, 0.2);
   transition: filter 1.4s ease, opacity 1.4s ease;
 }
-.mini-print.developing .mini-img img {
-  opacity: 0.15;
-  filter: saturate(0) brightness(1.6);
+.strip-print.developing img {
+  opacity: 0.55;
+  filter: saturate(0.2) brightness(1.35);
+}
+.strip-print.swapping img {
+  opacity: 0.6;
+  transition-duration: 0.2s;
+}
+/* Frame designs: five round swatches under the strip. */
+.frame-picker {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 10px;
+}
+.frame-picker[hidden] {
+  display: none;
+}
+.frame-name {
+  flex: 0 0 100%;
+  margin: 0;
+  text-align: center;
+  font: 700 1.05rem/1.2 var(--script);
+  color: var(--honey-light);
+  letter-spacing: 0.02em;
+}
+.swatch {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 248, 236, 0.45);
+  background: var(--sw);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), inset 0 2px 6px rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+  transition: transform 0.3s var(--ease-spring), border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.swatch:hover {
+  transform: translateY(-2px);
+}
+.swatch[aria-checked="true"] {
+  border-color: #f3da92;
+  box-shadow: 0 0 0 3px rgba(243, 218, 146, 0.35), 0 6px 16px rgba(0, 0, 0, 0.45), inset 0 2px 6px rgba(255, 255, 255, 0.25);
+  transform: scale(1.1);
+}
+.swatch:focus-visible {
+  outline: 2px solid #fff8ec;
+  outline-offset: 3px;
+}
+/* Short screens: once the strip is out, give it the room the camera had. */
+@media (max-height: 700px) {
+  [data-booth="shot"] .booth-sign {
+    display: none;
+  }
+  [data-booth="shot"] .pose-head {
+    margin-top: 46px;
+  }
+  .frame-name {
+    display: none;
+  }
 }
 .flash {
   position: absolute;
@@ -1777,20 +1965,14 @@ button {
 .cstar {
   opacity: 0.85;
 }
-.cstar,
-.fs {
+.cstar {
   animation: twinkle 2.8s ease-in-out infinite;
 }
-.cs1,
-.fs1 {
+.cs1 {
   animation-delay: -0.9s;
 }
-.cs2,
-.fs2 {
+.cs2 {
   animation-delay: -1.8s;
-}
-.fs3 {
-  animation-delay: -2.4s;
 }
 .hdot {
   opacity: 0;
@@ -1798,16 +1980,6 @@ button {
 }
 .heart-wrap.draw .hdot {
   opacity: 1;
-}
-.gd {
-  animation: twinkle 3s ease-in-out infinite;
-  animation-timing-function: steps(8, jump-none);
-}
-.gd1 {
-  animation-delay: -1s;
-}
-.gd2 {
-  animation-delay: -2s;
 }
 #globe-title,
 .wish-line.big {
@@ -1897,19 +2069,19 @@ button {
   transition: transform 0.6s var(--ease-spring);
 }
 .wish-bears-btn.squeeze .wb-l {
-  transform: translateX(3px) rotate(5deg);
+  transform: translateX(1.5px) rotate(1.4deg);
 }
 .wish-bears-btn.squeeze .wb-r {
-  transform: translateX(-3px) rotate(-5deg);
+  transform: translateX(-1.5px) rotate(-1.4deg);
 }
 .wish-bears-btn.squeeze .wb-l .bb-head {
-  transform: rotate(10deg);
+  transform: rotate(4deg);
 }
 .wish-bears-btn.squeeze .wb-r .bb-head {
-  transform: rotate(-10deg);
+  transform: rotate(-4deg);
 }
 .wish-bears-btn.squeeze .shared-scarf {
-  transform: scaleX(0.9);
+  transform: scaleX(0.96);
 }
 .wish-foot {
   opacity: 0;
@@ -1991,15 +2163,16 @@ button {
   }
   .pose-stage {
     margin-top: 0;
-    grid-row: 1 / 4 !important;
+    padding-top: 48px; /* clear of the music button, which shares that corner */
   }
-  .camera-body {
-    grid-column: 2;
-    grid-row: 4;
-    margin-top: 4px;
+  .strip-print {
+    top: 48px;
   }
-  .pose-foot {
-    grid-row: 2 / 4;
+  .booth-sign {
+    display: none;
+  }
+  .pose-head {
+    margin-top: 24px;
   }
   .wish-sky {
     grid-column: 1;
@@ -2058,17 +2231,29 @@ button {
 /* Reduced motion: no swaying, swirling or zooming — gentle fades only. */
 
 /* A soft pulse on "›" until the next page of pictures has been opened. */
-#pager-next:not(.seen) {
+#pager-next {
+  position: relative;
+}
+#pager-next:not(.seen)::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  border: 4px solid rgba(255, 200, 107, 0.45);
+  opacity: 0;
+  pointer-events: none;
   animation: pager-hint 2.4s ease-in-out 1.5s infinite;
 }
 @keyframes pager-hint {
   0%,
   60%,
   100% {
-    box-shadow: 0 0 0 0 rgba(255, 200, 107, 0);
+    opacity: 0;
+    transform: scale(0.86);
   }
   25% {
-    box-shadow: 0 0 0 7px rgba(255, 200, 107, 0.28);
+    opacity: 1;
+    transform: none;
   }
 }
 
@@ -2083,7 +2268,6 @@ button {
   position: absolute;
   inset: -8%;
   pointer-events: none;
-  will-change: transform;
   animation: bokeh-drift 22s ease-in-out infinite alternate;
 }
 .sky-globe::before {
@@ -2118,6 +2302,9 @@ button {
 .sky-wish::before {
   animation-duration: 40s;
   background:
+    radial-gradient(ellipse 60% 15% at 26% 34%, rgba(88, 226, 178, 0.2), transparent 72%),
+    radial-gradient(ellipse 66% 13% at 78% 22%, rgba(120, 190, 255, 0.18), transparent 72%),
+    radial-gradient(ellipse 50% 10% at 60% 43%, rgba(196, 132, 255, 0.15), transparent 72%),
     radial-gradient(ellipse 90% 26% at 60% 26%, rgba(170, 195, 255, 0.1), transparent 70%),
     radial-gradient(1px 1px at 12% 18%, #fff 50%, transparent 51%),
     radial-gradient(1px 1px at 34% 8%, rgba(255, 255, 255, 0.8) 50%, transparent 51%),
@@ -2204,10 +2391,6 @@ button {
 .land-svg .sn2 {
   animation-delay: -2.4s;
 }
-.land-svg .hl,
-.land-svg .sn {
-  animation-timing-function: steps(8, jump-none);
-}
 .land-svg .puff {
   transform-box: fill-box;
   transform-origin: center;
@@ -2263,4 +2446,555 @@ button {
   .wish-bears-btn * {
     transition-duration: 0.2s !important;
   }
+}
+
+/* ── Little friends: Santa flying past and a snowman by the tree ───────
+   Only transform and opacity move, so it stays smooth on phones. */
+.toy {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* Only reachable by tapping, so never a focus box around them. */
+.toy:focus,
+.toy:focus-visible {
+  outline: none;
+}
+.toy svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+.sky-toys {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  transition: opacity 0.4s ease;
+}
+/* Santa only flies while the tree scene is on screen. */
+.scene:not(.active) .sky-toys {
+  display: none;
+}
+/* Tapped: he comes in front of the tree for a moment so his words can be read. */
+.sky-toys.front {
+  z-index: 6;
+}
+#scene-tree.viewing .sky-toys {
+  opacity: 0.08;
+}
+.santa-track {
+  position: absolute;
+  left: 0;
+  top: clamp(64px, 13%, 150px);
+  width: clamp(150px, 40vw, 250px);
+  transform: translate3d(-110%, 0, 0);
+  animation: santa-fly 26s linear 2.5s infinite;
+  will-change: transform;
+}
+@keyframes santa-fly {
+  0% {
+    transform: translate3d(-110%, 26px, 0);
+  }
+  20% {
+    transform: translate3d(calc(50vw - 50%), -2px, 0);
+  }
+  40%,
+  100% {
+    transform: translate3d(calc(100vw + 10%), -20px, 0);
+  }
+}
+.santa-bob {
+  position: relative;
+  animation: santa-bob 1.8s ease-in-out infinite alternate;
+}
+@keyframes santa-bob {
+  from {
+    transform: translateY(-4px) rotate(-2deg);
+  }
+  to {
+    transform: translateY(5px) rotate(1.5deg);
+  }
+}
+.santa-btn {
+  display: block;
+  width: 100%;
+  aspect-ratio: 250 / 92;
+  pointer-events: auto;
+}
+.santa-svg .rd {
+  animation: rd-bob 0.5s ease-in-out infinite alternate;
+}
+.santa-svg .rd-lead {
+  animation-delay: -0.25s;
+}
+@keyframes rd-bob {
+  from {
+    transform: translateY(-1.5px);
+  }
+  to {
+    transform: translateY(1.5px);
+  }
+}
+.santa-svg .rd-legs-f,
+.santa-svg .rd-legs-b {
+  transform-box: fill-box;
+  animation: gallop 0.5s ease-in-out infinite alternate;
+}
+.santa-svg .rd-legs-f {
+  transform-origin: 0 0;
+}
+.santa-svg .rd-legs-b {
+  transform-origin: 100% 0;
+  animation-name: gallop-b;
+}
+.santa-svg .rd-lead .rd-legs-f,
+.santa-svg .rd-lead .rd-legs-b {
+  animation-delay: -0.25s;
+}
+@keyframes gallop {
+  from {
+    transform: rotate(-14deg);
+  }
+  to {
+    transform: rotate(10deg);
+  }
+}
+@keyframes gallop-b {
+  from {
+    transform: rotate(12deg);
+  }
+  to {
+    transform: rotate(-10deg);
+  }
+}
+.santa-svg .sl-tw {
+  animation: twinkle 1.4s ease-in-out infinite;
+}
+.santa-svg .sl-tw1 {
+  animation-delay: -0.5s;
+}
+.santa-svg .sl-tw2 {
+  animation-delay: -0.9s;
+}
+.santa-svg .sl-arm {
+  transform-box: fill-box;
+  transform-origin: 0 100%;
+  animation: arm-wave 1.6s ease-in-out infinite alternate;
+}
+@keyframes arm-wave {
+  from {
+    transform: rotate(-6deg);
+  }
+  to {
+    transform: rotate(9deg);
+  }
+}
+.santa-svg .sl-happy,
+.snowman-svg .sm-happy {
+  opacity: 0;
+}
+/* Tapped: Santa waves hard, laughs, and the reindeer hop. */
+.santa-btn.ho .sl-arm {
+  animation: arm-wave-big 0.26s ease-in-out 6 alternate;
+}
+@keyframes arm-wave-big {
+  from {
+    transform: rotate(-22deg);
+  }
+  to {
+    transform: rotate(18deg);
+  }
+}
+.santa-btn.ho .sl-eyes {
+  opacity: 0;
+}
+.santa-btn.ho .sl-happy {
+  opacity: 1;
+}
+.santa-btn.ho .sl-santa {
+  animation: ho-ho 0.22s ease-in-out 6 alternate;
+}
+@keyframes ho-ho {
+  to {
+    transform: translateY(-2.5px);
+  }
+}
+.santa-btn.ho .rd {
+  animation: rd-hop 0.34s cubic-bezier(0.3, 0.6, 0.4, 1) 4 alternate;
+}
+.santa-btn.ho .rd-lead {
+  animation-delay: 0.12s;
+}
+@keyframes rd-hop {
+  to {
+    transform: translateY(-8px) rotate(-6deg);
+  }
+}
+.santa-btn.ho .rd {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+
+.snowman-btn {
+  position: absolute;
+  left: -4%;
+  bottom: 0.5%;
+  z-index: 2;
+  width: 20%;
+  min-width: 48px;
+  aspect-ratio: 100 / 132;
+  transition: opacity 0.5s ease;
+}
+.tree-fit.soft .snowman-btn {
+  opacity: 0.55;
+}
+.snowman-svg .sm-body {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: sm-sway 4.2s ease-in-out infinite alternate;
+}
+@keyframes sm-sway {
+  from {
+    transform: rotate(-2deg);
+  }
+  to {
+    transform: rotate(2deg);
+  }
+}
+.snowman-svg .sm-eyes {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: blink 5.2s ease-in-out infinite;
+}
+@keyframes blink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.1);
+  }
+}
+.snowman-svg .sm-scarf {
+  transform-box: fill-box;
+  transform-origin: 30% 0;
+  animation: scarf 2.2s ease-in-out infinite alternate;
+}
+@keyframes scarf {
+  from {
+    transform: rotate(-5deg);
+  }
+  to {
+    transform: rotate(8deg);
+  }
+}
+.snowman-svg .sm-arm-r,
+.snowman-svg .sm-hat {
+  transform-box: fill-box;
+  transform-origin: 0 100%;
+}
+.snowman-svg .sm-hat {
+  transform-origin: 50% 100%;
+}
+.snowman-svg .sm-cheek {
+  transition: opacity 0.3s ease;
+}
+/* Tapped: a happy squish, a big wave and a hop of the hat. */
+.snowman-btn.happy .sm-body {
+  animation: sm-squish 0.7s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+@keyframes sm-squish {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(1.06, 0.93);
+  }
+  60% {
+    transform: scale(0.97, 1.05);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.snowman-btn.happy .sm-arm-r {
+  animation: sm-wave 0.24s ease-in-out 6 alternate;
+}
+@keyframes sm-wave {
+  from {
+    transform: rotate(-18deg);
+  }
+  to {
+    transform: rotate(16deg);
+  }
+}
+.snowman-btn.happy .sm-hat {
+  animation: sm-hat 0.9s cubic-bezier(0.3, 0.7, 0.4, 1);
+}
+@keyframes sm-hat {
+  0% {
+    transform: none;
+  }
+  35% {
+    transform: translateY(-14px) rotate(-14deg);
+  }
+  70% {
+    transform: translateY(1px) rotate(4deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+.snowman-btn.happy .sm-eyes {
+  opacity: 0;
+}
+.snowman-btn.happy .sm-happy {
+  opacity: 1;
+}
+.snowman-btn.happy .sm-cheek {
+  opacity: 0.9;
+}
+
+.bubble-toy {
+  width: max-content;
+  max-width: min(62vw, 250px);
+  font-size: clamp(1rem, 4.3vw, 1.3rem);
+  padding: 8px 14px 10px;
+}
+.bubble-santa {
+  left: 36%;
+  bottom: 96%;
+  translate: calc(-50% + var(--nudge, 0px)) 0;
+}
+.bubble-santa::after {
+  bottom: -6px;
+  left: clamp(12px, calc(50% - 8px - var(--nudge, 0px)), calc(100% - 28px));
+}
+/* No room above him (phones held sideways): the words go under the sleigh. */
+.bubble-santa.below {
+  bottom: auto;
+  top: 100%;
+}
+.bubble-santa.below::after {
+  bottom: auto;
+  top: -6px;
+}
+.bubble-snowman {
+  left: 1%;
+  bottom: 19%;
+  max-width: min(52vw, 230px);
+}
+.bubble-snowman::after {
+  bottom: -6px;
+  left: 22px;
+}
+
+.toy-fx {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 14px;
+  height: 14px;
+}
+.toy-fx svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+/* Phones held sideways: the title sits in the sky, so Santa flies above it. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .sky .moon {
+    left: 43%;
+    top: 20%;
+    width: 110px;
+  }
+  .santa-track {
+    top: 2%;
+    width: clamp(120px, 22vw, 200px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .santa-track {
+    display: none;
+  }
+}
+
+/* ── Round 3: gift light, booth curtain, steam, shine ──────────────── */
+/* Rays turning slowly behind the open gift. Soft edges come from the gradient, not a blur. */
+.gift-rays {
+  position: absolute;
+  left: 50%;
+  bottom: -14%;
+  width: 150%;
+  aspect-ratio: 1;
+  translate: -50% 0;
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity 1.4s ease;
+  pointer-events: none;
+}
+.gift-rays::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    rgba(255, 214, 130, 0) 0deg 4deg,
+    rgba(255, 214, 130, 0.2) 11deg,
+    rgba(255, 214, 130, 0) 18deg 30deg
+  );
+  -webkit-mask-image: radial-gradient(circle, #000 10%, rgba(0, 0, 0, 0.45) 36%, transparent 68%);
+  mask-image: radial-gradient(circle, #000 10%, rgba(0, 0, 0, 0.45) 36%, transparent 68%);
+  animation: rays 48s linear infinite;
+}
+.gift-rays.on {
+  opacity: 1;
+}
+@keyframes rays {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The parol's light running down the tree. */
+.light-wave {
+  position: absolute;
+  left: -6%;
+  right: -6%;
+  top: 0;
+  height: 42%;
+  pointer-events: none;
+  background: radial-gradient(closest-side, rgba(255, 236, 180, 0.5), rgba(255, 200, 107, 0.2) 55%, transparent);
+}
+
+.valance {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 66px;
+}
+.pose-lights .lights-svg {
+  position: absolute;
+  inset: 0;
+}
+
+/* Wide screens have no table left in front of the globe. */
+@media (min-aspect-ratio: 1/1) {
+  .treats {
+    display: none;
+  }
+}
+.steam {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: steam 4.6s ease-in-out infinite;
+}
+@keyframes steam {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.8, 0.7);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-13px) scale(1.15, 1.15);
+  }
+}
+
+/* A glint that crosses the red buttons now and then. */
+.btn-primary {
+  overflow: hidden;
+}
+.btn-primary::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 46%;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 20%, rgba(255, 244, 214, 0.34) 50%, transparent 80%);
+  transform: translateX(-110%);
+  animation: glint 6.5s ease-in-out 2s infinite;
+}
+@keyframes glint {
+  0%,
+  70% {
+    transform: translateX(-110%);
+  }
+  88%,
+  100% {
+    transform: translateX(330%);
+  }
+}
+
+/* ── Only what's on screen moves ───────────────────────────────────────
+   Hidden backdrops and scenes, and the tree while a picture is open, hold still:
+   browsers animate hidden things on the main thread, frame by frame. */
+#app:not([data-scene="globe"]) .sky-globe::before,
+#app:not([data-scene="tree"]) .sky-tree::before,
+#app:not([data-scene="pose"]) .sky-pose::before,
+#app:not([data-scene="wish"]) .sky-wish::before,
+.scene:not(.active):not(.showing) *,
+.scene:not(.active):not(.showing) *::before,
+.scene:not(.active):not(.showing) *::after,
+#scene-tree.viewing *,
+#scene-tree.viewing *::before,
+#scene-tree.viewing *::after {
+  animation-play-state: paused !important;
+}
+
+/* Focus rings appear once keys are used, never for taps. */
+html:not(.keys) :focus-visible {
+  outline: none;
+}
+
+/* ── Lite: slow phones (see "Slow phones" in main.js) ──────────────────
+   The same pictures, without what costs them the most. */
+.lite .sky::before,
+.lite .gift-rays::before,
+.lite .btn-primary::before,
+.lite .santa-svg .sl-tw,
+.lite .santa-svg .sl-arm,
+.lite .santa-svg .rd-legs-f,
+.lite .santa-svg .rd-legs-b,
+.lite .snowman-svg .sm-scarf,
+.lite .land-svg .sn,
+.lite .tg:not(:nth-child(3n)) {
+  animation: none;
+}
+.lite .santa-btn.ho .sl-arm {
+  animation: arm-wave-big 0.26s ease-in-out 6 alternate;
+}
+.lite .tg {
+  will-change: auto;
+}
+.lite .tg:not(:nth-child(3n)) {
+  opacity: 0.8;
+}
+.lite .land-svg .sn {
+  opacity: 0.6;
+}
+.lite .felt {
+  display: none;
+}
+.lite .sky .bough,
+.lite .envelope svg,
+.lite .paper-holly,
+.lite .booth-sign::before {
+  filter: none;
 }

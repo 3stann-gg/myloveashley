@@ -138,7 +138,7 @@ export async function serve(dir) {
 }
 
 /** Opens a page and records console errors. */
-export async function openPage(browser, url, { width = 390, height = 844, reducedMotion = "no-preference", mobile = true } = {}) {
+export async function openPage(browser, url, { width = 390, height = 844, reducedMotion = "no-preference", mobile = true, init = null } = {}) {
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: 1,
@@ -146,6 +146,7 @@ export async function openPage(browser, url, { width = 390, height = 844, reduce
     isMobile: mobile,
     reducedMotion,
   });
+  if (init) await context.addInitScript(init);
   const page = await context.newPage();
   const errors = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
